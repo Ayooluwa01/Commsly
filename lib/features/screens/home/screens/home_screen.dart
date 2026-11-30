@@ -1,95 +1,246 @@
+import 'dart:developer' as developer;
+
 import 'package:commsly/core/network/server/hosted_server_provider.dart';
 import 'package:commsly/core/network/discovery/discovery_provider.dart';
 import 'package:commsly/core/network/models/nearby_server.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
 import 'package:commsly/core/router/routeNames.dart';
-import 'package:commsly/core/widgets/logo.dart';
+import 'package:commsly/core/utils/local_network_permission.dart';
 import 'package:commsly/themes/appText_styling.dart';
 import 'package:commsly/themes/app_colors.dart';
+import 'package:commsly/core/widgets/commsly_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   static const double _radius = 20;
 
+  bool _isRefreshing = false;
+  bool _localNetworkReady = false;
+  bool _checkingLocalNetwork = true;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _prepareLocalNetwork();
+    });
+  }
+
+  // LOCAL NETWORK PERMISSION
+
+  Future<void> _prepareLocalNetwork() async {
+    if (!mounted) return;
+
+    setState(() {
+      _checkingLocalNetwork = true;
+    });
+
+    try {
+      final granted = await requestCommslyLocalNetworkPermission();
+
+      if (!mounted) return;
+
+      developer.log('Commsly local network permission: $granted');
+
+      setState(() {
+        _localNetworkReady = granted;
+        _checkingLocalNetwork = false;
+      });
+    } catch (error, stackTrace) {
+      developer.log(
+        'Local network permission error',
+        error: error,
+        stackTrace: stackTrace,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _localNetworkReady = false;
+        _checkingLocalNetwork = false;
+      });
+    }
+  }
+
+  // REFRESH NEARBY SERVERS
+
+  Future<void> _refreshServers() async {
+    if (_isRefreshing || _checkingLocalNetwork) return;
+
+    if (!_localNetworkReady) {
+      await _prepareLocalNetwork();
+
+      if (!mounted || !_localNetworkReady) return;
+    }
+
+    setState(() {
+      _isRefreshing = true;
+    });
+
+    try {
+      final discovery = ref.read(commslyDiscoveryProvider);
+
+      await discovery.stopDiscovery();
+      await discovery.startDiscovery();
+    } catch (error, stackTrace) {
+      developer.log(
+        'Server refresh error',
+        error: error,
+        stackTrace: stackTrace,
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not refresh nearby servers.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshing = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final serverState = ref.watch(serverControllerProvider);
     final hostedName = ref.watch(hostedServerNameProvider);
-    final nearbyServers = ref.watch(nearbyServersProvider);
 
     final hasHostedServer = serverState.isRunning && hostedName != null;
+
+    // Do not start discovery until permission handling is complete.
+    final nearbyServers = _localNetworkReady
+        ? ref.watch(nearbyServersProvider)
+        : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
-          onRefresh: () => _refreshServers(ref),
+          onRefresh: _refreshServers,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
+                // Bottom space keeps content clear of the floating nav bar.
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  bottomNavInset(context),
+                ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    _buildHeader(context),
+                    const CommslyHeader(),
+
                     const SizedBox(height: 24),
+
                     _buildBanner(),
+
                     const SizedBox(height: 10),
-                    _buildActions(context, ref),
+
+                    _buildActions(context),
+
                     const SizedBox(height: 14),
+
                     _buildSectionHeader(
                       icon: Icons.wifi_rounded,
                       title: 'Nearby Servers',
                       action: 'Refresh',
                       actionIcon: Icons.refresh_rounded,
-                      onAction: () => _refreshServers(ref),
+                      onAction: _refreshServers,
                     ),
+
                     const SizedBox(height: 8),
+
                     if (hasHostedServer)
                       _buildMyServerCard(context, hostedName),
-                    nearbyServers.when(
-                      data: (servers) {
-                        // Keeps the locally hosted server in its own card.
-                        final remote = servers
-                            .where(
-                              (s) => !(hasHostedServer && s.name == hostedName),
-                            )
-                            .toList();
-                        if (remote.isEmpty) {
+
+                    // DISCOVERY STATES
+                    if (_checkingLocalNetwork)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 30),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (!_localNetworkReady)
+                      _buildPermissionDeniedCard()
+                    else
+                      nearbyServers!.when(
+                        data: (servers) {
+                          final remote = servers
+                              .where(
+                                (server) =>
+                                    !(hasHostedServer &&
+                                        server.name == hostedName),
+                              )
+                              .toList();
+
+                          if (remote.isEmpty) {
+                            return hasHostedServer
+                                ? const SizedBox.shrink()
+                                : _buildEmptyNearbyServer();
+                          }
+
+                          return Column(
+                            children: remote
+                                .map(
+                                  (server) =>
+                                      _buildNearbyServerCard(context, server),
+                                )
+                                .toList(),
+                          );
+                        },
+                        loading: () => hasHostedServer
+                            ? const SizedBox.shrink()
+                            : const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 24),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                        error: (error, stack) {
+                          developer.log(
+                            'Nearby server discovery error',
+                            error: error,
+                            stackTrace: stack,
+                          );
+
                           return hasHostedServer
                               ? const SizedBox.shrink()
                               : _buildEmptyNearbyServer();
-                        }
-                        return Column(
-                          children: remote
-                              .map((s) => _buildNearbyServerCard(context, s))
-                              .toList(),
-                        );
-                      },
-                      loading: () => hasHostedServer
-                          ? const SizedBox.shrink()
-                          : const Center(child: CircularProgressIndicator()),
-                      error: (error, _) => hasHostedServer
-                          ? const SizedBox.shrink()
-                          : _buildEmptyNearbyServer(),
-                    ),
+                        },
+                      ),
+
                     const SizedBox(height: 14),
+
                     _buildSectionHeader(
                       icon: Icons.history_rounded,
                       title: 'Recent Activity',
                       action: 'See All',
                       actionIcon: Icons.chevron_right_rounded,
                       onAction: () {
-                        // Open activity history
-                        // when implemented.
+                        // Open activity history when implemented.
                       },
                     ),
+
                     const SizedBox(height: 8),
+
                     _buildNoRecentActivity(),
                   ]),
                 ),
@@ -101,11 +252,88 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _refreshServers(WidgetRef ref) async {
-    final discovery = ref.read(commslyDiscoveryProvider);
-    await discovery.stopDiscovery();
-    await discovery.startDiscovery();
+  // PERMISSION DENIED CARD
+
+  Widget _buildPermissionDeniedCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(_radius),
+        border: Border.all(color: AppColors.softBlue),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.035),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 68,
+            height: 68,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.softBlue,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Icon(
+              Icons.wifi_lock_rounded,
+              size: 32,
+              color: AppColors.primary,
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          Text(
+            'Local Network Access Required',
+            textAlign: TextAlign.center,
+            style: AppTextStyling.bodyLarge.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          Text(
+            'Commsly needs permission to discover other '
+            'Commsly servers on your local Wi-Fi or hotspot.',
+            textAlign: TextAlign.center,
+            style: AppTextStyling.bodySmall.copyWith(
+              color: AppColors.textSecondary,
+              height: 1.6,
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _prepareLocalNetwork,
+              icon: const Icon(Icons.wifi_rounded),
+              label: const Text('Allow Local Network Access'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
+
+  // NEARBY SERVER CARD
 
   Widget _buildNearbyServerCard(BuildContext context, DiscoveredServer server) {
     return Padding(
@@ -132,7 +360,9 @@ class HomeScreen extends ConsumerWidget {
                     color: AppColors.primary,
                   ),
                 ),
+
                 const SizedBox(width: 12),
+
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,7 +376,9 @@ class HomeScreen extends ConsumerWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+
                       const SizedBox(height: 4),
+
                       Text(
                         '${server.address}:${server.port}',
                         style: AppTextStyling.bodySmall.copyWith(
@@ -156,6 +388,7 @@ class HomeScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+
                 const Icon(
                   Icons.chevron_right_rounded,
                   color: AppColors.primary,
@@ -215,21 +448,15 @@ class HomeScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            serverName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyling.labelLarge.copyWith(
-                              fontSize: 15,
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      serverName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyling.labelLarge.copyWith(
+                        fontSize: 15,
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
 
                     const SizedBox(height: 6),
@@ -244,7 +471,9 @@ class HomeScreen extends ConsumerWidget {
                             shape: BoxShape.circle,
                           ),
                         ),
+
                         const SizedBox(width: 6),
+
                         Text(
                           'Running',
                           style: AppTextStyling.bodySmall.copyWith(
@@ -252,7 +481,9 @@ class HomeScreen extends ConsumerWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
+
                         const SizedBox(width: 8),
+
                         Text(
                           '• My Server',
                           style: AppTextStyling.bodySmall.copyWith(
@@ -279,84 +510,8 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  // HEADER
-  Widget _buildHeader(BuildContext context) {
-    return Row(
-      children: [
-        const Logo(),
-
-        const SizedBox(width: 6),
-
-        RichText(
-          text: TextSpan(
-            style: AppTextStyling.headlineLarge.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.8,
-            ),
-            children: const [
-              TextSpan(text: 'Comms'),
-              TextSpan(
-                text: 'ly',
-                style: TextStyle(color: AppColors.primary),
-              ),
-            ],
-          ),
-        ),
-
-        const Spacer(),
-
-        _buildHeaderAction(
-          icon: Icons.settings_outlined,
-          onTap: () => context.go('/settings'),
-        ),
-
-        const SizedBox(width: 12),
-
-        InkWell(
-          onTap: () => context.go('/settings'),
-          borderRadius: BorderRadius.circular(100),
-          child: Container(
-            width: 42,
-            height: 42,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              gradient: AppColors.primaryGradient,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              'S',
-              style: AppTextStyling.bodyLarge.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHeaderAction({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: AppColors.softBlue,
-      shape: const CircleBorder(),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: 42,
-          height: 42,
-          child: Icon(icon, color: AppColors.primary, size: 23),
-        ),
-      ),
-    );
-  }
-
   // HERO BANNER
+
   Widget _buildBanner() {
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
@@ -388,20 +543,24 @@ class HomeScreen extends ConsumerWidget {
 
   // PRIMARY ACTIONS
 
-  Widget _buildActions(BuildContext context, WidgetRef ref) {
+  Widget _buildActions(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 340;
+        // Side by side only on wide screens: on phones the two cards are
+        // too narrow and their titles get cut off.
+        final isCompact = constraints.maxWidth < 560;
 
         final createButton = _buildButton(
-          "Create Server",
-          "Start a new server",
+          'Create Server',
+          'Start a new server',
           () {
             final current = ref.read(serverControllerProvider);
+
             if (current.isRunning) {
               context.go('/connected/server-dashboard');
               return;
             }
+
             if (current.isBusy) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -410,17 +569,19 @@ class HomeScreen extends ConsumerWidget {
               );
               return;
             }
-            context.push(Routenames.createServer);
+
+            context.push('${Routenames.homescreen}/create-server');
           },
           icon: Icons.add,
           gradient: AppColors.primaryGradient,
         );
 
         final joinButton = _buildButton(
-          "Join Server",
-          "Connect to existing",
+          'Join Server',
+          'Connect to existing',
           () {
             final current = ref.read(serverControllerProvider);
+
             if (current.isRunning) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -431,8 +592,10 @@ class HomeScreen extends ConsumerWidget {
               );
               return;
             }
+
             if (current.isBusy) return;
-            context.push(Routenames.joinServer);
+
+            context.push('/join-server');
           },
           icon: Icons.qr_code_scanner_sharp,
           gradient: AppColors.whiteGradient,
@@ -511,24 +674,24 @@ class HomeScreen extends ConsumerWidget {
                     children: [
                       Text(
                         title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyling.labelLarge.copyWith(
                           color: textColor,
                           fontWeight: FontWeight.bold,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
 
                       const SizedBox(height: 2),
 
                       Text(
                         subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyling.bodySmall.copyWith(
                           color: textColor.withValues(alpha: 0.75),
                           fontSize: 11,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -548,6 +711,7 @@ class HomeScreen extends ConsumerWidget {
   }
 
   // SECTION HEADER
+
   Widget _buildSectionHeader({
     required IconData icon,
     required String title,
@@ -597,25 +761,31 @@ class HomeScreen extends ConsumerWidget {
   }
 
   // NEARBY SERVERS EMPTY STATE
+
   Widget _buildEmptyNearbyServer() {
     return _buildEmptyCard(
       icon: Icons.wifi_find_rounded,
       title: 'No nearby servers found',
       description:
-          'Connect to the same Wi-Fi or hotspot as your team to discover available Commsly servers.',
+          'Connect to the same Wi-Fi or hotspot as your team '
+          'to discover available Commsly servers.',
     );
   }
 
   // RECENT ACTIVITY EMPTY STATE
+
   Widget _buildNoRecentActivity() {
     return _buildEmptyCard(
       icon: Icons.history_rounded,
       title: 'No Recent Activity',
       description:
-          'Your server and room activity will appear here once you create or join a server.',
+          'Your server and room activity will appear here once '
+          'you create or join a server.',
       iconColor: AppColors.textSecondary,
     );
   }
+
+  // REUSABLE EMPTY CARD
 
   Widget _buildEmptyCard({
     required IconData icon,

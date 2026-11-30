@@ -6,6 +6,7 @@ import 'package:commsly/core/router/routeNames.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
 
+import 'package:commsly/core/widgets/display_name_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -104,12 +105,15 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
 
     if (_isJoining) return false;
 
+    final displayName = await ensureDisplayName(context, ref);
+    if (displayName == null || !mounted) return false;
+
     setState(() => _isJoining = true);
 
     try {
       final success = await ref
           .read(commslyClientProvider.notifier)
-          .joinServer(server: server, displayName: 'Commsly User', pin: pin);
+          .joinServer(server: server, displayName: displayName, pin: pin);
 
       if (!mounted) return false;
 

@@ -1,5 +1,6 @@
 import 'package:commsly/core/network/server/commsly_server.dart';
 import 'package:commsly/core/network/server/hosted_server_provider.dart';
+import 'package:commsly/core/voice/voice_background_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum ServerStatus { stopped, starting, running, stopping, failure }
@@ -44,7 +45,11 @@ class ServerController extends Notifier<ServerState> {
     return const ServerState();
   }
 
-  Future<bool> startServer({required String deviceName, String? pin}) async {
+  Future<bool> startServer({
+    required String deviceName,
+    String? hostName,
+    String? pin,
+  }) async {
     if (state.isBusy || state.isRunning) return false;
 
     state = ServerState(status: ServerStatus.starting, deviceName: deviceName);
@@ -52,6 +57,7 @@ class ServerController extends Notifier<ServerState> {
     try {
       final started = await _server.startServer(
         deviceName: deviceName,
+        hostName: hostName,
         pin: pin,
       );
 
@@ -65,6 +71,9 @@ class ServerController extends Notifier<ServerState> {
       }
 
       state = ServerState(status: ServerStatus.running, deviceName: deviceName);
+
+      // Keep serving nearby devices when the app is backgrounded.
+      await VoiceBackgroundService.setHosting(deviceName);
 
       return true;
     } catch (e) {
@@ -83,6 +92,7 @@ class ServerController extends Notifier<ServerState> {
     state = ServerState(status: ServerStatus.stopping, deviceName: name);
     try {
       await _server.stop();
+      await VoiceBackgroundService.setHosting(null);
       state = const ServerState();
       ref.read(hostedServerNameProvider.notifier).clear();
     } catch (e) {

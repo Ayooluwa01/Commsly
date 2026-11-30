@@ -1,19 +1,23 @@
 import 'package:commsly/core/network/server/commsly_client_provider.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
+import 'package:commsly/core/voice/voice_room_controller.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-// Member presence model for this screen.
-// Later, these values will come from the WebSocket voice events.
+// Member presence model for this screen, built from the voice session.
 class RoomMember {
   final String id;
   final String name;
   final bool isSpeaking;
   final bool isMuted;
   final bool isHost;
+  final bool isConnecting;
+
+  /// Member has another room's audio active, so they can't hear this one.
+  final bool isAway;
 
   const RoomMember({
     required this.id,
@@ -21,6 +25,8 @@ class RoomMember {
     this.isSpeaking = false,
     this.isMuted = false,
     this.isHost = false,
+    this.isConnecting = false,
+    this.isAway = false,
   });
 }
 
@@ -28,14 +34,10 @@ class RoomDetailScreen extends ConsumerStatefulWidget {
   final String roomId;
   final String roomName;
 
-  // Pass actual remote members when presence tracking is ready.
-  final List<RoomMember> members;
-
   const RoomDetailScreen({
     super.key,
     required this.roomId,
     required this.roomName,
-    this.members = const [],
   });
 
   @override
@@ -43,50 +45,80 @@ class RoomDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
-  bool _micEnabled = false;
   bool _leaving = false;
+  bool _joining = false;
+
+  // Mic is on when joined and not muted (Meet-style toggle).
+  bool _micEnabled = false;
 
   static const Color _green = Color(0xFF12BA82);
   static const Color _red = Color(0xFFFF4569);
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(voiceRoomProvider.select((voice) => voice.error), (_, error) {
+      if (error == null || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), behavior: SnackBarBehavior.floating),
+      );
+      ref.read(voiceRoomProvider.notifier).clearError();
+    });
+
     final hosting = ref.watch(serverControllerProvider).isRunning;
     final client = ref.watch(commslyClientProvider);
+    final voice = ref.watch(voiceRoomProvider);
 
-    final hostRoom = hosting
-        ? ref
+    final session = voice.session(widget.roomId);
+    final isJoined = voice.isInRoom(widget.roomId);
+    final isActive = voice.isActive(widget.roomId);
+    final isConnecting = _joining || voice.isJoining(widget.roomId);
+    final participants = session?.participants ?? const <VoiceParticipant>[];
+
+    _micEnabled = voice.isTransmitting(widget.roomId);
+
+    // Outside the room, fall back to the server's member count.
+    final int memberCount;
+    if (isJoined) {
+      memberCount = participants.length + 1;
+    } else if (hosting) {
+      memberCount =
+          ref
               .read(commslyServerProvider)
               .rooms
               .where((r) => r.id == widget.roomId)
               .firstOrNull
-        : null;
+              ?.memberCount ??
+          0;
+    } else {
+      memberCount =
+          client.rooms
+              .where((r) => r.id == widget.roomId)
+              .firstOrNull
+              ?.memberCount ??
+          0;
+    }
 
-    final clientRoom = !hosting
-        ? client.rooms.where((r) => r.id == widget.roomId).firstOrNull
-        : null;
-
-    final isJoined = hosting
-        ? (hostRoom?.hostJoined ?? false)
-        : (clientRoom?.isJoined ?? false);
-
-    final memberCount = hosting
-        ? (hostRoom?.memberCount ?? 0)
-        : (clientRoom?.memberCount ?? 0);
-
-    final isHost = hosting;
-
-    // The local user is known. Other members come from the
-    // optional members input until real presence is implemented.
     final members = <RoomMember>[
       RoomMember(
-        id: 'local-user',
+        id: session?.selfId ?? 'local-user',
         name: 'You',
-        isSpeaking: _micEnabled,
+        isSpeaking: _micEnabled && voice.localSpeaking,
         isMuted: !_micEnabled,
-        isHost: isHost,
+        isHost: hosting,
+        isAway: isJoined && !isActive,
       ),
-      ...widget.members.where((member) => member.id != 'local-user'),
+      if (isJoined)
+        ...participants.map(
+          (p) => RoomMember(
+            id: p.peerId,
+            name: p.name,
+            isSpeaking: p.speaking,
+            isMuted: p.muted,
+            isHost: p.isHost,
+            isConnecting: p.isConnecting,
+            isAway: !p.listening,
+          ),
+        ),
     ];
 
     return Scaffold(
@@ -112,11 +144,15 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
                     const SizedBox(height: 16),
 
-                    _membersGrid(members),
+                    _membersGrid(members, isJoined: isJoined),
 
                     const SizedBox(height: 30),
 
-                    _microphoneSection(isJoined),
+                    _microphoneSection(
+                      isJoined,
+                      micAvailable: voice.micAvailable,
+                      isActive: isActive,
+                    ),
 
                     const SizedBox(height: 22),
 
@@ -127,7 +163,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                 ),
               ),
             ),
-            _bottomAction(isJoined: isJoined),
+            _bottomAction(isJoined: isJoined, isConnecting: isConnecting),
           ],
         ),
       ),
@@ -361,7 +397,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
     );
   }
 
-  Widget _membersGrid(List<RoomMember> members) {
+  Widget _membersGrid(List<RoomMember> members, {required bool isJoined}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
@@ -386,11 +422,12 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               );
             },
           ),
-          if (widget.members.isEmpty) ...[
+          if (members.length == 1) ...[
             const SizedBox(height: 23),
             Text(
-              'Other member details will appear here '
-              'when presence tracking is enabled.',
+              isJoined
+                  ? 'No one else is here yet. Members appear as they join.'
+                  : 'Join the room to see who is here and start talking.',
               textAlign: TextAlign.center,
               style: AppTextStyling.bodySmall.copyWith(
                 color: AppColors.textSecondary,
@@ -505,8 +542,12 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
             const SizedBox(width: 5),
             Flexible(
               child: Text(
-                speaking
+                member.isConnecting
+                    ? 'Connecting…'
+                    : speaking
                     ? 'Speaking'
+                    : member.isAway
+                    ? 'In another room'
                     : member.isMuted
                     ? 'Muted'
                     : 'Listening',
@@ -528,18 +569,18 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
   // MICROPHONE
   // ============================================================
 
-  Widget _microphoneSection(bool isJoined) {
+  Widget _microphoneSection(
+    bool isJoined, {
+    required bool micAvailable,
+    required bool isActive,
+  }) {
+    final roomAudioMuted = !isActive;
+
     return Column(
       children: [
         Center(
           child: GestureDetector(
-            onTap: isJoined
-                ? () {
-                    setState(() {
-                      _micEnabled = !_micEnabled;
-                    });
-                  }
-                : null,
+            onTap: isJoined ? () => _onMicTap(isActive) : null,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 230),
               width: 190,
@@ -593,10 +634,14 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           child: Text(
             !isJoined
                 ? 'You are not in this room'
+                : !isActive
+                ? 'Room audio is off'
+                : !micAvailable
+                ? 'Listening only'
                 : _micEnabled
-                ? 'Microphone is active'
-                : 'Tap to start speaking',
-            key: ValueKey('$_micEnabled-$isJoined'),
+                ? 'You are unmuted'
+                : 'You are muted',
+            key: ValueKey('$_micEnabled-$isJoined-$isActive'),
             textAlign: TextAlign.center,
             style: AppTextStyling.headlineMedium.copyWith(
               color: AppColors.textPrimary,
@@ -609,9 +654,16 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
         const SizedBox(height: 8),
 
         Text(
-          _micEnabled
-              ? 'Tap again to turn off your microphone'
-              : 'Tap once to turn on your microphone',
+          !isJoined
+              ? 'Join the room to talk with everyone in it'
+              : !isActive
+              ? 'Tap the mic to switch to this room and talk. '
+                    'Your other rooms will go silent.'
+              : !micAvailable
+              ? 'Allow microphone access in Settings to speak'
+              : _micEnabled
+              ? 'Everyone in the room can hear you. Tap to mute.'
+              : 'Tap to unmute. No need to hold the button.',
           textAlign: TextAlign.center,
           style: AppTextStyling.bodyMedium.copyWith(
             color: AppColors.textSecondary,
@@ -620,34 +672,69 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
         const SizedBox(height: 16),
 
-        Container(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _statusChip(
+              icon: _micEnabled ? Icons.mic_rounded : Icons.mic_off_rounded,
+              label: _micEnabled ? 'Mic On' : 'Mic Off',
+              active: _micEnabled,
+              activeColor: _red,
+              onTap: isJoined ? () => _onMicTap(isActive) : null,
+            ),
+            const SizedBox(width: 10),
+            _statusChip(
+              icon: roomAudioMuted
+                  ? Icons.volume_off_rounded
+                  : Icons.volume_up_rounded,
+              label: roomAudioMuted ? 'Room Audio Off' : 'Room Audio On',
+              active: roomAudioMuted,
+              activeColor: AppColors.warning,
+              onTap: isJoined
+                  ? () => ref
+                        .read(voiceRoomProvider.notifier)
+                        .toggleRoomAudio(widget.roomId)
+                  : null,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _statusChip({
+    required IconData icon,
+    required String label,
+    required bool active,
+    required Color activeColor,
+    VoidCallback? onTap,
+  }) {
+    final color = active ? activeColor : AppColors.primary;
+
+    return Material(
+      color: active ? activeColor.withValues(alpha: 0.1) : AppColors.softBlue,
+      borderRadius: BorderRadius.circular(25),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(25),
+        onTap: onTap,
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-          decoration: BoxDecoration(
-            color: _micEnabled
-                ? _red.withValues(alpha: 0.08)
-                : AppColors.softBlue,
-            borderRadius: BorderRadius.circular(25),
-          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                _micEnabled ? Icons.mic_rounded : Icons.mic_off_rounded,
-                color: _micEnabled ? _red : AppColors.primary,
-                size: 17,
-              ),
+              Icon(icon, color: color, size: 17),
               const SizedBox(width: 7),
               Text(
-                _micEnabled ? 'Mic On' : 'Mic Off',
+                label,
                 style: AppTextStyling.labelMedium.copyWith(
-                  color: _micEnabled ? _red : AppColors.primary,
+                  color: color,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -670,7 +757,8 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           Expanded(
             child: Text(
               'Everyone in this room can speak at the same time. '
-              'No push-to-talk or speaking queue.',
+              'You can be in several rooms, but only one room\'s audio '
+              'is on at a time. Turning it on here silences the others.',
               style: AppTextStyling.bodySmall.copyWith(
                 color: AppColors.textPrimary,
                 height: 1.5,
@@ -686,7 +774,41 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
   // LEAVE ROOM
   // ============================================================
 
-  Widget _bottomAction({required bool isJoined}) {
+  Widget _bottomAction({required bool isJoined, required bool isConnecting}) {
+    if (!isJoined) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        color: AppColors.background,
+        child: SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: FilledButton.icon(
+            onPressed: isConnecting ? null : _joinRoom,
+            icon: isConnecting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.call_rounded),
+            label: Text(isConnecting ? 'Joining...' : 'Join Room'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              textStyle: AppTextStyling.labelLarge.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       decoration: BoxDecoration(
@@ -756,16 +878,11 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    setState(() {
-      _leaving = true;
-      _micEnabled = false;
-    });
+    setState(() => _leaving = true);
 
-    final isHosting = ref.read(serverControllerProvider).isRunning;
-
-    final success = isHosting
-        ? ref.read(commslyServerProvider).hostLeaveRoom(widget.roomId)
-        : ref.read(commslyClientProvider.notifier).leaveRoom(widget.roomId);
+    final success = await ref
+        .read(voiceRoomProvider.notifier)
+        .leaveRoom(widget.roomId);
 
     if (!mounted) return;
 
@@ -777,6 +894,32 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Unable to leave room.')));
+    }
+  }
+
+  /// In the active room the mic toggles mute. In a silent room it
+  /// switches this room on and unmutes, since tapping the mic means you
+  /// want to talk here.
+  void _onMicTap(bool isActive) {
+    final voice = ref.read(voiceRoomProvider.notifier);
+    if (isActive) {
+      voice.toggleMute();
+    } else {
+      voice.setActiveRoom(widget.roomId, unmute: true);
+    }
+  }
+
+  Future<void> _joinRoom() async {
+    setState(() => _joining = true);
+    final ok = await ref
+        .read(voiceRoomProvider.notifier)
+        .joinRoom(widget.roomId);
+    if (!mounted) return;
+    setState(() => _joining = false);
+    if (!ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Unable to join room.')));
     }
   }
 

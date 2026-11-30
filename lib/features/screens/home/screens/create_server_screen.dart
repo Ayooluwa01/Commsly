@@ -4,6 +4,7 @@ import 'package:commsly/core/router/routeNames.dart';
 import 'package:commsly/themes/appText_styling.dart';
 import 'package:commsly/themes/app_colors.dart';
 
+import 'package:commsly/core/widgets/display_name_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +49,9 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
       _showMessage('A server is already running or starting.');
       return;
     }
+    final hostName = await ensureDisplayName(context, ref);
+    if (hostName == null || !mounted) return;
+
     final name = _nameController.text.trim();
     setState(() {
       _serverName = name;
@@ -58,6 +62,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
           .read(serverControllerProvider.notifier)
           .startServer(
             deviceName: name,
+            hostName: hostName,
             pin: _requirePin ? _pinController.text.trim() : null,
           );
 

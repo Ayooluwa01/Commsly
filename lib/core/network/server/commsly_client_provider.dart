@@ -87,6 +87,17 @@ final commslyClientProvider = NotifierProvider<CommslyClient, ClientState>(
 class CommslyClient extends Notifier<ClientState> {
   WebSocket? _socket;
 
+  // Room presence and WebRTC signaling messages, consumed by the
+  // voice room controller.
+  final StreamController<Map<String, dynamic>> _voiceEvents =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  Stream<Map<String, dynamic>> get voiceEvents => _voiceEvents.stream;
+
+  void _emitVoice(Map<String, dynamic> event) {
+    if (!_voiceEvents.isClosed) _voiceEvents.add(event);
+  }
+
   // Prevent an older socket from changing state after
   // the user leaves or starts a new connection.
   int _connectionVersion = 0;
@@ -102,6 +113,8 @@ class CommslyClient extends Notifier<ClientState> {
       if (socket != null) {
         unawaited(socket.close());
       }
+
+      unawaited(_voiceEvents.close());
     });
 
     return const ClientState();
@@ -180,6 +193,15 @@ class CommslyClient extends Notifier<ClientState> {
             final type = decoded['type'];
 
             developer.log('Received: $type', name: 'CommslyClient');
+
+            if (type is String &&
+                (type.startsWith('rtc:') ||
+                    type.startsWith('room:peer-') ||
+                    type == 'room:joined' ||
+                    type == 'room:left' ||
+                    type == 'room:deleted')) {
+              _emitVoice(decoded);
+            }
 
             switch (type) {
               // ----------------------------------------------
@@ -293,6 +315,13 @@ class CommslyClient extends Notifier<ClientState> {
               // ----------------------------------------------
               // ROOM ERROR
               // ----------------------------------------------
+
+              case 'room:peer-joined':
+              case 'room:peer-left':
+              case 'room:peer-muted':
+              case 'rtc:signal':
+                // Handled by the voice room controller.
+                break;
 
               case 'room:error':
                 state = state.copyWith(
@@ -469,6 +498,24 @@ class CommslyClient extends Notifier<ClientState> {
   }
 
   // ==========================================================
+  // SEND VOICE / SIGNALING MESSAGE
+  // ==========================================================
+
+  /// Sends a room:mute or rtc:signal message to the server.
+  void sendVoiceMessage(Map<String, dynamic> data) {
+    if (!state.isConnected || _socket == null) return;
+
+    try {
+      _socket!.add(jsonEncode(data));
+    } catch (error) {
+      developer.log(
+        'Failed to send voice message: $error',
+        name: 'CommslyClient',
+      );
+    }
+  }
+
+  // ==========================================================
   // REQUEST AVAILABLE ROOMS
   // ==========================================================
 
@@ -494,6 +541,7 @@ class CommslyClient extends Notifier<ClientState> {
 
     // Reset immediately so the UI updates.
     state = const ClientState();
+    _emitVoice({'type': 'voice:reset'});
 
     if (socket != null) {
       try {
@@ -517,6 +565,7 @@ class CommslyClient extends Notifier<ClientState> {
     _connectionVersion++;
 
     state = ClientState(error: message ?? 'Disconnected from server.');
+    _emitVoice({'type': 'voice:reset'});
 
     unawaited(socket.close());
 

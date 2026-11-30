@@ -2,6 +2,8 @@ import 'package:commsly/core/network/server/commsly_client_provider.dart';
 import 'package:commsly/core/network/server/hosted_server_provider.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
 import 'package:commsly/core/router/routeNames.dart';
+import 'package:commsly/core/widgets/commsly_header.dart';
+import 'package:commsly/core/voice/voice_room_controller.dart';
 import 'package:commsly/core/widgets/create_room_modal.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
@@ -64,30 +66,30 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
   // ROOM ACTIONS
   // ============================================================
 
-  void _joinRoom(String roomId) {
-    final joined = ref.read(commslyClientProvider.notifier).joinRoom(roomId);
+  Future<void> _joinRoom(String roomId) async {
+    final joined = await ref.read(voiceRoomProvider.notifier).joinRoom(roomId);
+    if (!mounted) return;
 
     if (!joined) {
       final error = ref.read(commslyClientProvider).error;
-
       _showMessage(error ?? 'Unable to join room.');
     }
   }
 
-  void _leaveRoom(String roomId) {
-    final left = ref.read(commslyClientProvider.notifier).leaveRoom(roomId);
+  Future<void> _leaveRoom(String roomId) async {
+    final left = await ref.read(voiceRoomProvider.notifier).leaveRoom(roomId);
+    if (!mounted) return;
 
     if (!left) {
       final error = ref.read(commslyClientProvider).error;
-
       _showMessage(error ?? 'Unable to leave room.');
     }
   }
 
   // host joining and leaving room
 
-  void _hostJoinRoom(String roomId) {
-    final success = ref.read(commslyServerProvider).hostJoinRoom(roomId);
+  Future<void> _hostJoinRoom(String roomId) async {
+    final success = await ref.read(voiceRoomProvider.notifier).joinRoom(roomId);
     if (!mounted) return;
     if (success) {
       setState(() {});
@@ -97,8 +99,10 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
     }
   }
 
-  void _hostLeaveRoom(String roomId) {
-    final success = ref.read(commslyServerProvider).hostLeaveRoom(roomId);
+  Future<void> _hostLeaveRoom(String roomId) async {
+    final success = await ref
+        .read(voiceRoomProvider.notifier)
+        .leaveRoom(roomId);
     if (!mounted) return;
 
     if (success) {
@@ -255,6 +259,14 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
       return _noActiveServer();
     }
 
+    // Host room rows read the server directly; rebuild when the
+    // set of joined rooms or the active room changes.
+    ref.watch(
+      voiceRoomProvider.select(
+        (voice) => '${voice.activeRoomId}|${voice.rooms.keys.join(',')}',
+      ),
+    );
+
     final hostServer = isHosting ? ref.read(commslyServerProvider) : null;
 
     final roomCount = isHosting
@@ -265,33 +277,20 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          onPressed: () => context.go(Routenames.connected),
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: AppColors.textPrimary,
-            size: 20,
-          ),
-        ),
-        title: Text(
-          'Server Dashboard',
-          style: AppTextStyling.labelLarge.copyWith(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const CommslyHeader(),
+
+              const SizedBox(height: 14),
+
+              _pageTitle(context),
+
+              const SizedBox(height: 14),
+
               _serverHero(serverName, isHosting: isHosting),
 
               const SizedBox(height: 20),
@@ -332,6 +331,32 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
     );
   }
 
+  /// Back to the Server tab, under the brand header.
+  Widget _pageTitle(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          onPressed: () => context.go(Routenames.connected),
+          style: IconButton.styleFrom(backgroundColor: AppColors.softBlue),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.primary,
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          'Server Dashboard',
+          style: AppTextStyling.headlineMedium.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
   // ============================================================
   // NO ACTIVE SERVER
   // ============================================================
@@ -339,70 +364,80 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
   Widget _noActiveServer() {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text('Server Dashboard'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: CommslyHeader(),
+            ),
+            Expanded(child: _noActiveServerBody()),
+          ],
+        ),
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 90,
-                height: 90,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.softBlue,
-                  borderRadius: BorderRadius.circular(25),
-                ),
-                child: const Icon(
-                  Icons.dns_outlined,
-                  color: AppColors.primary,
-                  size: 45,
+    );
+  }
+
+  Widget _noActiveServerBody() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 90,
+              height: 90,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.softBlue,
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: const Icon(
+                Icons.dns_outlined,
+                color: AppColors.primary,
+                size: 45,
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            Text(
+              'No active server',
+              style: AppTextStyling.headlineMedium.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            Text(
+              'Create or join a Commsly server to '
+              'start communicating with your team.',
+              textAlign: TextAlign.center,
+              style: AppTextStyling.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            FilledButton.icon(
+              onPressed: () => context.go(Routenames.homescreen),
+              icon: const Icon(Icons.home_rounded),
+              label: const Text('Back to Home'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 14,
                 ),
               ),
-
-              const SizedBox(height: 20),
-
-              Text(
-                'No active server',
-                style: AppTextStyling.headlineMedium.copyWith(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              Text(
-                'Create or join a Commsly server to '
-                'start communicating with your team.',
-                textAlign: TextAlign.center,
-                style: AppTextStyling.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-
-              const SizedBox(height: 22),
-
-              FilledButton.icon(
-                onPressed: () => context.go(Routenames.homescreen),
-                icon: const Icon(Icons.home_rounded),
-                label: const Text('Back to Home'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 14,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

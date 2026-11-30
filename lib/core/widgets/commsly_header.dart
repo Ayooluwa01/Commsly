@@ -4,7 +4,7 @@ import 'package:commsly/core/widgets/logo.dart';
 import 'package:commsly/features/providers/display_name_provider.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

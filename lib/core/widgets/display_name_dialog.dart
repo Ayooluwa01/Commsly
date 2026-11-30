@@ -1,7 +1,7 @@
 import 'package:commsly/features/providers/display_name_provider.dart';
 import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/themes/appText_styling.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Returns the saved display name, asking for one first if none is set.

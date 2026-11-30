@@ -1,7 +1,7 @@
 import 'package:commsly/core/widgets/active_room_bar.dart';
 import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/themes/app_colors.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 class BottomNav extends StatelessWidget {

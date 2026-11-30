@@ -1,7 +1,7 @@
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/themes/appText_styling.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 class CreateRoomModal extends StatefulWidget {

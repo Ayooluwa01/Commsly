@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colors that change between light and dark mode. Brand colors that look
 /// right on both (primary blue, gradients, error, warning) stay in

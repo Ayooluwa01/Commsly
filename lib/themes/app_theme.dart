@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 import 'app_palette.dart';
@@ -41,9 +40,14 @@ abstract final class AppTheme {
       canvasColor: p.background,
       dividerColor: p.border,
       extensions: [p],
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(
-        isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
-      ).apply(bodyColor: p.textPrimary, displayColor: p.textPrimary),
+      // Plus Jakarta Sans is bundled locally (pubspec fonts), so no
+      // runtime font download is needed.
+      textTheme: (isDark ? ThemeData.dark() : ThemeData.light()).textTheme
+          .apply(
+            fontFamily: 'PlusJakarta',
+            bodyColor: p.textPrimary,
+            displayColor: p.textPrimary,
+          ),
       iconTheme: IconThemeData(color: p.textPrimary),
       appBarTheme: AppBarTheme(
         backgroundColor: p.background,

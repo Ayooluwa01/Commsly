@@ -14,7 +14,7 @@ import 'package:commsly/features/screens/connected/screen/server_dashboard_scree
 import 'package:commsly/features/screens/settings/screen/settings_screen.dart';
 
 import 'package:commsly/features/screens/onboarding/onboarding_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -22,6 +22,13 @@ final _homeNavigatorKey = GlobalKey<NavigatorState>();
 final _roomsNavigatorKey = GlobalKey<NavigatorState>();
 final _connectedNavigatorKey = GlobalKey<NavigatorState>();
 final _settingsNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Every route uses a Material page from material_ui explicitly. go_router
+/// only recognises the old `package:flutter/material.dart` MaterialApp when
+/// picking page transitions, so without this, screens would lose the
+/// standard Material slide-in transition.
+Page<void> _page(GoRouterState state, Widget child) =>
+    MaterialPage<void>(key: state.pageKey, child: child);
 
 /// Built once at startup; [showWelcome] opens the tutorial first.
 GoRouter createAppRouter({required bool showWelcome}) => GoRouter(
@@ -31,8 +38,10 @@ GoRouter createAppRouter({required bool showWelcome}) => GoRouter(
     GoRoute(
       path: Routenames.welcome,
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) =>
-          OnboardingScreen(replay: state.uri.queryParameters['replay'] == '1'),
+      pageBuilder: (context, state) => _page(
+        state,
+        OnboardingScreen(replay: state.uri.queryParameters['replay'] == '1'),
+      ),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
@@ -45,17 +54,19 @@ GoRouter createAppRouter({required bool showWelcome}) => GoRouter(
           routes: [
             GoRoute(
               path: Routenames.homescreen,
-              builder: (context, state) => const HomeScreen(),
+              pageBuilder: (context, state) => _page(state, const HomeScreen()),
               routes: [
                 GoRoute(
                   path: 'create-server',
                   parentNavigatorKey: _rootNavigatorKey,
-                  builder: (context, state) => const CreateServerScreen(),
+                  pageBuilder: (context, state) =>
+                      _page(state, const CreateServerScreen()),
                 ),
                 GoRoute(
                   path: 'join-server',
                   parentNavigatorKey: _rootNavigatorKey,
-                  builder: (context, state) => const JoinServerScreen(),
+                  pageBuilder: (context, state) =>
+                      _page(state, const JoinServerScreen()),
                 ),
               ],
             ),
@@ -68,18 +79,22 @@ GoRouter createAppRouter({required bool showWelcome}) => GoRouter(
           routes: [
             GoRoute(
               path: Routenames.rooms,
-              builder: (context, state) => const RoomsScreen(),
+              pageBuilder: (context, state) =>
+                  _page(state, const RoomsScreen()),
               routes: [
                 GoRoute(
                   path: ':roomId',
                   parentNavigatorKey: _rootNavigatorKey,
-                  builder: (context, state) {
+                  pageBuilder: (context, state) {
                     final roomId = state.pathParameters['roomId'] ?? '';
 
                     final roomName =
                         state.uri.queryParameters['name'] ?? 'Room';
 
-                    return RoomDetailScreen(roomId: roomId, roomName: roomName);
+                    return _page(
+                      state,
+                      RoomDetailScreen(roomId: roomId, roomName: roomName),
+                    );
                   },
                 ),
               ],
@@ -93,11 +108,13 @@ GoRouter createAppRouter({required bool showWelcome}) => GoRouter(
           routes: [
             GoRoute(
               path: Routenames.connected,
-              builder: (context, state) => const ConnectedScreen(),
+              pageBuilder: (context, state) =>
+                  _page(state, const ConnectedScreen()),
               routes: [
                 GoRoute(
                   path: 'server-dashboard',
-                  builder: (context, state) => const ServerDashboardScreen(),
+                  pageBuilder: (context, state) =>
+                      _page(state, const ServerDashboardScreen()),
                 ),
               ],
             ),
@@ -110,7 +127,8 @@ GoRouter createAppRouter({required bool showWelcome}) => GoRouter(
           routes: [
             GoRoute(
               path: Routenames.settings,
-              builder: (context, state) => const SettingsScreen(),
+              pageBuilder: (context, state) =>
+                  _page(state, const SettingsScreen()),
             ),
           ],
         ),

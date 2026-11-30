@@ -1,7 +1,7 @@
 import 'package:commsly/core/voice/voice_room_controller.dart';
 import 'package:commsly/features/providers/display_name_provider.dart';
 import 'package:commsly/features/providers/theme_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 

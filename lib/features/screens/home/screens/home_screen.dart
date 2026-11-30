@@ -13,7 +13,7 @@ import 'package:commsly/core/network/rooms_provider.dart';
 import 'package:commsly/core/widgets/commsly_header.dart';
 import 'package:commsly/features/screens/home/widgets/getting_started_card.dart';
 import 'package:commsly/features/screens/home/widgets/home_server_section.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

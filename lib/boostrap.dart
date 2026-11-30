@@ -2,7 +2,7 @@ import 'package:commsly/core/router/appRouter.dart';
 import 'package:commsly/features/providers/onboarding_provider.dart';
 import 'package:commsly/features/providers/theme_provider.dart';
 import 'package:commsly/themes/app_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

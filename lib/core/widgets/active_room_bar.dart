@@ -3,7 +3,7 @@ import 'package:commsly/features/screens/rooms/widgets/room_tile.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/themes/appText_styling.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Shown above the bottom nav on every tab while a room's audio is on:

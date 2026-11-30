@@ -1,6 +1,8 @@
 import 'package:commsly/core/network/server/commsly_client_provider.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
 import 'package:commsly/core/voice/voice_room_controller.dart';
+import 'package:commsly/features/providers/display_name_provider.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
 
@@ -19,6 +21,9 @@ class RoomMember {
   /// Member has another room's audio active, so they can't hear this one.
   final bool isAway;
 
+  /// Name used for the avatar initials (your own tile is labelled "You").
+  final String? avatarName;
+
   const RoomMember({
     required this.id,
     required this.name,
@@ -27,6 +32,7 @@ class RoomMember {
     this.isHost = false,
     this.isConnecting = false,
     this.isAway = false,
+    this.avatarName,
   });
 }
 
@@ -102,6 +108,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       RoomMember(
         id: session?.selfId ?? 'local-user',
         name: 'You',
+        avatarName: ref.watch(displayNameProvider),
         isSpeaking: _micEnabled && voice.localSpeaking,
         isMuted: !_micEnabled,
         isHost: hosting,
@@ -122,7 +129,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
     ];
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       appBar: _appBar(context, memberCount),
       body: SafeArea(
         child: Column(
@@ -176,15 +183,15 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
   PreferredSizeWidget _appBar(BuildContext context, int memberCount) {
     return AppBar(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       elevation: 0,
       scrolledUnderElevation: 0,
       toolbarHeight: 78,
       leading: IconButton(
         onPressed: () => Navigator.of(context).pop(),
-        icon: const Icon(
+        icon: Icon(
           Icons.arrow_back_ios_new_rounded,
-          color: AppColors.navy,
+          color: context.colors.textPrimary,
           size: 20,
         ),
       ),
@@ -196,7 +203,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
             width: 52,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               borderRadius: BorderRadius.circular(15),
             ),
             child: Icon(
@@ -216,7 +223,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyling.labelLarge.copyWith(
                     fontSize: 17,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -237,7 +244,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyling.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -250,8 +257,11 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       ),
       actions: [
         PopupMenuButton<String>(
-          color: AppColors.surface,
-          icon: const Icon(Icons.more_vert_rounded, color: AppColors.navy),
+          color: context.colors.surface,
+          icon: Icon(
+            Icons.more_vert_rounded,
+            color: context.colors.textPrimary,
+          ),
           onSelected: (value) {
             if (value == 'leave') {
               _confirmLeaveRoom();
@@ -284,7 +294,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
-        color: AppColors.softBlue,
+        color: context.colors.softBlue,
         borderRadius: BorderRadius.circular(21),
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.06)),
       ),
@@ -295,7 +305,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
             height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.colors.surface,
               borderRadius: BorderRadius.circular(17),
             ),
             child: Icon(
@@ -315,7 +325,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyling.labelLarge.copyWith(
                     fontSize: 16,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -323,7 +333,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                 Text(
                   'Team communication room',
                   style: AppTextStyling.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -354,7 +364,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                   style: AppTextStyling.labelMedium.copyWith(
                     // color: isJoined
                     //     ? const Color(0xFF0A986A)
-                    //     : AppColors.textSecondary,
+                    //     : context.colors.textSecondary,
                     fontWeight: FontWeight.w800,
                     fontSize: 11,
                   ),
@@ -378,8 +388,8 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           width: 38,
           height: 38,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: AppColors.softBlue,
+          decoration: BoxDecoration(
+            color: context.colors.softBlue,
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: AppColors.primary, size: 22),
@@ -389,7 +399,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           title,
           style: AppTextStyling.headlineMedium.copyWith(
             fontSize: 18,
-            color: AppColors.textPrimary,
+            color: context.colors.textPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -430,7 +440,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                   : 'Join the room to see who is here and start talking.',
               textAlign: TextAlign.center,
               style: AppTextStyling.bodySmall.copyWith(
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 height: 1.5,
               ),
             ),
@@ -442,7 +452,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
   Widget _memberTile(RoomMember member) {
     final speaking = member.isSpeaking;
-    final color = speaking ? AppColors.primary : AppColors.textSecondary;
+    final color = speaking ? AppColors.primary : context.colors.textSecondary;
 
     return Column(
       children: [
@@ -455,7 +465,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: speaking ? AppColors.primary : AppColors.softBlue,
+                  color: speaking ? AppColors.primary : context.colors.softBlue,
                   width: speaking ? 3 : 2,
                 ),
                 boxShadow: speaking
@@ -469,9 +479,9 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               ),
               child: CircleAvatar(
                 radius: 33,
-                backgroundColor: AppColors.softBlue,
+                backgroundColor: context.colors.softBlue,
                 child: Text(
-                  _initials(member.name),
+                  _initials(member.avatarName ?? member.name),
                   style: AppTextStyling.headlineMedium.copyWith(
                     color: AppColors.primary,
                     fontWeight: FontWeight.w800,
@@ -485,9 +495,11 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: speaking ? AppColors.primary : AppColors.textSecondary,
+                  color: speaking
+                      ? AppColors.primary
+                      : context.colors.textSecondary,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.surface, width: 2),
+                  border: Border.all(color: context.colors.surface, width: 2),
                 ),
                 child: Icon(
                   member.isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
@@ -509,7 +521,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyling.labelMedium.copyWith(
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                   fontWeight: FontWeight.w800,
                   fontSize: 12,
                 ),
@@ -535,7 +547,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               decoration: BoxDecoration(
                 color: speaking
                     ? _green
-                    : AppColors.textSecondary.withValues(alpha: 0.6),
+                    : context.colors.textSecondary.withValues(alpha: 0.6),
                 shape: BoxShape.circle,
               ),
             ),
@@ -554,7 +566,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyling.bodySmall.copyWith(
-                  color: speaking ? color : AppColors.textSecondary,
+                  color: speaking ? color : context.colors.textSecondary,
                   fontSize: 11,
                 ),
               ),
@@ -589,7 +601,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               decoration: BoxDecoration(
                 color: _micEnabled
                     ? _red.withValues(alpha: 0.08)
-                    : AppColors.softBlue.withValues(alpha: 0.7),
+                    : context.colors.softBlue.withValues(alpha: 0.7),
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: _micEnabled
@@ -644,7 +656,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
             key: ValueKey('$_micEnabled-$isJoined-$isActive'),
             textAlign: TextAlign.center,
             style: AppTextStyling.headlineMedium.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
               fontSize: 19,
             ),
@@ -666,7 +678,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               : 'Tap to unmute. No need to hold the button.',
           textAlign: TextAlign.center,
           style: AppTextStyling.bodyMedium.copyWith(
-            color: AppColors.textSecondary,
+            color: context.colors.textSecondary,
           ),
         ),
 
@@ -712,7 +724,9 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
     final color = active ? activeColor : AppColors.primary;
 
     return Material(
-      color: active ? activeColor.withValues(alpha: 0.1) : AppColors.softBlue,
+      color: active
+          ? activeColor.withValues(alpha: 0.1)
+          : context.colors.softBlue,
       borderRadius: BorderRadius.circular(25),
       child: InkWell(
         borderRadius: BorderRadius.circular(25),
@@ -743,7 +757,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: AppColors.softBlue,
+        color: context.colors.softBlue,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Row(
@@ -760,7 +774,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               'You can be in several rooms, but only one room\'s audio '
               'is on at a time. Turning it on here silences the others.',
               style: AppTextStyling.bodySmall.copyWith(
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
                 height: 1.5,
               ),
             ),
@@ -778,7 +792,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
     if (!isJoined) {
       return Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        color: AppColors.background,
+        color: context.colors.background,
         child: SizedBox(
           width: double.infinity,
           height: 54,
@@ -812,7 +826,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: context.colors.background,
         boxShadow: [
           BoxShadow(
             color: AppColors.navy.withValues(alpha: 0.035),
@@ -960,9 +974,9 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
-      color: AppColors.surface,
+      color: context.colors.surface,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.softBlue),
+      border: Border.all(color: context.colors.softBlue),
       boxShadow: [
         BoxShadow(
           color: AppColors.navy.withValues(alpha: 0.035),

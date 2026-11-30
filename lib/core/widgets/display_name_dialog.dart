@@ -1,5 +1,5 @@
 import 'package:commsly/features/providers/display_name_provider.dart';
-import 'package:commsly/themes/app_colors.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/themes/appText_styling.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,7 +57,7 @@ class _DisplayNameDialogState extends State<_DisplayNameDialog> {
               'Your name is shown to everyone in the rooms you join. '
               'You can change it later in Settings.',
               style: AppTextStyling.bodySmall.copyWith(
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 height: 1.5,
               ),
             ),
@@ -72,7 +72,7 @@ class _DisplayNameDialogState extends State<_DisplayNameDialog> {
               decoration: InputDecoration(
                 hintText: 'e.g. Tolu',
                 filled: true,
-                fillColor: AppColors.softBlue.withValues(alpha: 0.6),
+                fillColor: context.colors.softBlue.withValues(alpha: 0.6),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,

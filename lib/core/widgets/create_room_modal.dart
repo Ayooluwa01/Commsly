@@ -1,4 +1,5 @@
 import 'package:commsly/themes/app_colors.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/themes/appText_styling.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -78,8 +79,8 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardHeight),
       child: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.background,
+        decoration: BoxDecoration(
+          color: context.colors.background,
           borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
         ),
         child: SafeArea(
@@ -98,7 +99,7 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                       height: 5,
                       width: 46,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD7E1EE),
+                        color: context.colors.border,
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -141,14 +142,14 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                               style: AppTextStyling.headlineMedium.copyWith(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 5),
                             Text(
                               'Organize your team communication',
                               style: AppTextStyling.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
+                                color: context.colors.textSecondary,
                               ),
                             ),
                           ],
@@ -160,8 +161,8 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                             ? null
                             : () => Navigator.pop(context),
                         style: IconButton.styleFrom(
-                          backgroundColor: AppColors.softBlue,
-                          foregroundColor: AppColors.textPrimary,
+                          backgroundColor: context.colors.softBlue,
+                          foregroundColor: context.colors.textPrimary,
                         ),
                         icon: const Icon(Icons.close_rounded, size: 21),
                       ),
@@ -174,7 +175,7 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                   Container(
                     padding: const EdgeInsets.all(15),
                     decoration: BoxDecoration(
-                      color: AppColors.softBlue,
+                      color: context.colors.softBlue,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Row(
@@ -191,7 +192,7 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                             'Members can join multiple rooms '
                             'and communicate with their teams.',
                             style: AppTextStyling.bodySmall.copyWith(
-                              color: AppColors.textPrimary,
+                              color: context.colors.textPrimary,
                               height: 1.5,
                             ),
                           ),
@@ -205,7 +206,7 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                   Text(
                     'Room Name',
                     style: AppTextStyling.labelLarge.copyWith(
-                      color: AppColors.textPrimary,
+                      color: context.colors.textPrimary,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -229,21 +230,21 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                       FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')),
                     ],
                     style: AppTextStyling.bodyMedium.copyWith(
-                      color: AppColors.textPrimary,
+                      color: context.colors.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                     decoration: InputDecoration(
                       hintText: 'e.g. Media Team',
                       counterText: '',
                       hintStyle: AppTextStyling.bodyMedium.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                       prefixIcon: const Icon(
                         Icons.meeting_room_outlined,
                         color: AppColors.primary,
                       ),
                       filled: true,
-                      fillColor: AppColors.surface,
+                      fillColor: context.colors.surface,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 19,
@@ -255,7 +256,7 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
                         borderSide: BorderSide(
-                          color: AppColors.softBlue,
+                          color: context.colors.softBlue,
                           width: 1.5,
                         ),
                       ),
@@ -298,7 +299,7 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                   Text(
                     'QUICK SUGGESTIONS',
                     style: AppTextStyling.labelMedium.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                       fontWeight: FontWeight.w800,
                       fontSize: 11,
                       letterSpacing: 1.1,
@@ -323,12 +324,12 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                         label: Text(
                           suggestion,
                           style: AppTextStyling.labelMedium.copyWith(
-                            color: AppColors.textPrimary,
+                            color: context.colors.textPrimary,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        backgroundColor: AppColors.surface,
-                        side: BorderSide(color: AppColors.softBlue),
+                        backgroundColor: context.colors.surface,
+                        side: BorderSide(color: context.colors.softBlue),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -436,7 +437,7 @@ class _CreateRoomModalState extends State<CreateRoomModal> {
                       'New rooms become available to all connected members',
                       textAlign: TextAlign.center,
                       style: AppTextStyling.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                         fontSize: 11,
                       ),
                     ),

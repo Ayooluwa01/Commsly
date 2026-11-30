@@ -96,6 +96,21 @@ class CommslyServer {
   int get memberCount => _clients.length;
   List<CommslyRoom> get rooms => List.unmodifiable(_rooms.values);
 
+  /// Room list as the host sees it (same shape clients receive).
+  List<Map<String, dynamic>> hostRoomList() {
+    final host = _hostPeer;
+    return _rooms.values
+        .map(
+          (room) => {
+            'id': room.id,
+            'name': room.name,
+            'memberCount': room.memberCount,
+            'isJoined': host != null && room.contains(host),
+          },
+        )
+        .toList();
+  }
+
   /// Messages addressed to the host device (room presence, WebRTC signals).
   Stream<Map<String, dynamic>> get hostEvents => _hostEvents.stream;
 
@@ -260,6 +275,22 @@ class CommslyServer {
       return;
     }
 
+    // Anyone in the server can create a room; they join it right away.
+    if (type == 'room:create') {
+      final name = data['name'];
+      final roomId = _addRoom(name is String ? name : '');
+      if (roomId == null) {
+        peer.send({
+          'type': 'room:error',
+          'code': 'CREATE_FAILED',
+          'message': 'A room with that name already exists.',
+        });
+        return;
+      }
+      _joinRoom(peer, roomId);
+      return;
+    }
+
     if (roomId is! String) {
       peer.send({'type': 'room:error', 'message': 'Room ID is required'});
       return;
@@ -308,21 +339,26 @@ class CommslyServer {
   // HOST: CREATE ROOM
   // ------------------------------------------
 
-  bool createRoom({required String roomId, required String roomName}) {
-    if (!isRunning) return false;
-    final id = roomId.trim();
+  bool createRoom({required String roomId, required String roomName}) =>
+      _addRoom(roomName, id: roomId) != null;
+
+  /// Adds a room and returns its id, or null if the name is empty or
+  /// already taken (case-insensitive).
+  String? _addRoom(String roomName, {String? id}) {
+    if (!isRunning) return null;
     final name = roomName.trim();
-    if (id.isEmpty || name.isEmpty) return false;
-    if (_rooms.containsKey(id)) return false;
+    final roomId = (id ?? const Uuid().v4()).trim();
+    if (roomId.isEmpty || name.isEmpty || name.length > 40) return null;
+    if (_rooms.containsKey(roomId)) return null;
     if (_rooms.values.any(
       (room) => room.name.toLowerCase() == name.toLowerCase(),
     )) {
-      return false;
+      return null;
     }
-    _rooms[id] = CommslyRoom(id: id, name: name);
+    _rooms[roomId] = CommslyRoom(id: roomId, name: name);
     _broadcastRoomLists();
-    developer.log('Room created: $name ($id)');
-    return true;
+    developer.log('Room created: $name ($roomId)');
+    return roomId;
   }
 
   // ------------------------------------------
@@ -518,6 +554,9 @@ class CommslyServer {
     for (final peer in _clients.values.toList()) {
       _sendRoomList(peer);
     }
+    // The host's UI listens for this too, so its room list stays live.
+    final host = _hostPeer;
+    if (host != null) _sendRoomList(host);
   }
 
   void _sendSocket(WebSocketChannel socket, Map<String, dynamic> data) {

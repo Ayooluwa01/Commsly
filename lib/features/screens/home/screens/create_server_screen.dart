@@ -1,4 +1,5 @@
 import 'package:commsly/core/network/server/hosted_server_provider.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
 import 'package:commsly/core/router/routeNames.dart';
 import 'package:commsly/themes/appText_styling.dart';
@@ -100,7 +101,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
     return PopScope(
       canPop: _step != CreateServerStep.creating,
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.background,
         appBar: _buildAppBar(),
         body: SafeArea(
           child: AnimatedSwitcher(
@@ -129,7 +130,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
     };
 
     return AppBar(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       elevation: 0,
       centerTitle: true,
       automaticallyImplyLeading: false,
@@ -144,14 +145,14 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                 }
               },
         icon: const Icon(Icons.arrow_back_ios_new_rounded),
-        color: AppColors.textPrimary,
+        color: context.colors.textPrimary,
       ),
       title: Text(
         title,
         style: AppTextStyling.labelLarge.copyWith(
           fontSize: 16,
           fontWeight: FontWeight.w800,
-          color: AppColors.textPrimary,
+          color: context.colors.textPrimary,
         ),
       ),
     );
@@ -248,7 +249,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 25),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
@@ -270,7 +271,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
             textAlign: TextAlign.center,
             style: AppTextStyling.headlineMedium.copyWith(
               fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
             ),
           ),
 
@@ -281,7 +282,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
             'to join. You can create multiple rooms afterwards.',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodyMedium.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -296,7 +297,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppColors.softBlue,
+        color: context.colors.softBlue,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Icon(
@@ -328,7 +329,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.colors.surface,
             borderRadius: BorderRadius.circular(18),
             boxShadow: [
               BoxShadow(
@@ -353,13 +354,13 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                           'Require PIN to join',
                           style: AppTextStyling.labelLarge.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                            color: context.colors.textPrimary,
                           ),
                         ),
                         Text(
                           'Members will need a PIN to connect',
                           style: AppTextStyling.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -424,7 +425,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   'PIN-protected hosting is not yet '
                   'supported by the local server.',
                   style: AppTextStyling.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -439,7 +440,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.softBlue,
+        color: context.colors.softBlue,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -456,7 +457,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   'Local network required',
                   style: AppTextStyling.labelLarge.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                   ),
                 ),
 
@@ -466,7 +467,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   'The server will be available to devices '
                   'connected to the same Wi-Fi or hotspot.',
                   style: AppTextStyling.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                     height: 1.4,
                   ),
                 ),
@@ -499,7 +500,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                 Text(
                   'Starting your server...',
                   style: AppTextStyling.headlineMedium.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -511,7 +512,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   'discoverable on your local network.',
                   textAlign: TextAlign.center,
                   style: AppTextStyling.bodyMedium.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
@@ -558,7 +559,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
             width: 225,
             height: 225,
             decoration: BoxDecoration(
-              color: AppColors.softBlue.withValues(alpha: 0.45),
+              color: context.colors.softBlue.withValues(alpha: 0.45),
               shape: BoxShape.circle,
             ),
           ),
@@ -567,7 +568,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
             width: 165,
             height: 165,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               shape: BoxShape.circle,
             ),
           ),
@@ -601,7 +602,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
             child: Text(
               title,
               style: AppTextStyling.bodyMedium.copyWith(
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -626,7 +627,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
@@ -648,7 +649,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   'Keep this screen open',
                   style: AppTextStyling.labelLarge.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                   ),
                 ),
 
@@ -658,7 +659,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   'Please keep Commsly in the foreground '
                   'while your local server starts.',
                   style: AppTextStyling.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
@@ -693,7 +694,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   textAlign: TextAlign.center,
                   style: AppTextStyling.headlineLarge.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                   ),
                 ),
 
@@ -703,7 +704,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                   'Your local server has started successfully.',
                   textAlign: TextAlign.center,
                   style: AppTextStyling.bodyMedium.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
@@ -732,7 +733,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
             width: 180,
             height: 180,
             decoration: BoxDecoration(
-              color: const Color(0xFFE5FBF2),
+              color: const Color(0xFF12BA82).withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
           ),
@@ -773,7 +774,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -834,7 +835,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
             height: 42,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: AppColors.primary, size: 22),
@@ -849,7 +850,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                 Text(
                   label,
                   style: AppTextStyling.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
 
@@ -858,7 +859,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                 Text(
                   value,
                   style: AppTextStyling.labelLarge.copyWith(
-                    color: valueColor ?? AppColors.textPrimary,
+                    color: valueColor ?? context.colors.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -873,7 +874,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
   Widget _successActions() {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      color: AppColors.background,
+      color: context.colors.background,
       child: Column(
         children: [
           _primaryButton(
@@ -903,7 +904,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
                 _showMessage('Server details copied');
               },
               style: TextButton.styleFrom(
-                backgroundColor: AppColors.softBlue,
+                backgroundColor: context.colors.softBlue,
                 foregroundColor: AppColors.primary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(15),
@@ -932,7 +933,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
     return Text(
       title,
       style: AppTextStyling.labelLarge.copyWith(
-        color: AppColors.textPrimary,
+        color: context.colors.textPrimary,
         fontWeight: FontWeight.w800,
       ),
     );
@@ -942,11 +943,11 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
     return InputDecoration(
       hintText: hint,
       hintStyle: AppTextStyling.bodyMedium.copyWith(
-        color: AppColors.textSecondary,
+        color: context.colors.textSecondary,
       ),
       prefixIcon: icon == null ? null : Icon(icon, color: AppColors.primary),
       filled: true,
-      fillColor: AppColors.surface,
+      fillColor: context.colors.surface,
       counterText: '',
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
       border: OutlineInputBorder(
@@ -955,7 +956,7 @@ class _CreateServerScreenState extends ConsumerState<CreateServerScreen> {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
-        borderSide: BorderSide(color: AppColors.softBlue),
+        borderSide: BorderSide(color: context.colors.softBlue),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),

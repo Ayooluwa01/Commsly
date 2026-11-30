@@ -218,6 +218,12 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
   // races ahead of the offer it belongs to.
   Future<void> _queue = Future.value();
 
+  /// Waiting for the server to confirm a room we asked it to create.
+  Completer<String?>? _pendingCreate;
+
+  /// Rooms that should become the active room once the join completes.
+  final Set<String> _activateOnJoin = {};
+
   @override
   VoiceRoomState build() {
     final client = ref.read(commslyClientProvider.notifier);
@@ -245,9 +251,14 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
   // ==========================================================
 
   /// Captures the microphone (first room only), then asks the server to
-  /// join [roomId]. The first room joined becomes the active one.
-  Future<bool> joinRoom(String roomId) async {
-    if (state.rooms.containsKey(roomId)) return true;
+  /// join [roomId]. The first room joined becomes the active one; with
+  /// [activate] it becomes active even if another room already is.
+  Future<bool> joinRoom(String roomId, {bool activate = true}) async {
+    if (state.rooms.containsKey(roomId)) {
+      if (activate && state.isInRoom(roomId)) await setActiveRoom(roomId);
+      return true;
+    }
+    if (activate) _activateOnJoin.add(roomId);
 
     _transport ??= ref.read(serverControllerProvider).isRunning
         ? _Transport.host
@@ -268,6 +279,43 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
     }
 
     return sent;
+  }
+
+  /// Creates a room on the current server and joins it straight away.
+  /// The new room becomes the active one. Returns an error message, or
+  /// null on success.
+  Future<String?> createRoom(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'Enter a room name.';
+    if (_pendingCreate != null) return 'Already creating a room.';
+
+    _transport ??= ref.read(serverControllerProvider).isRunning
+        ? _Transport.host
+        : _Transport.client;
+
+    final micOk = await _ensureMicrophone();
+    state = state.copyWith(micAvailable: micOk);
+
+    final completer = _pendingCreate = Completer<String?>();
+    _send({'type': 'room:create', 'name': trimmed});
+
+    final String? roomId;
+    try {
+      roomId = await completer.future.timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return 'The server did not respond. Try again.';
+    } finally {
+      _pendingCreate = null;
+    }
+
+    if (roomId == null) {
+      if (state.rooms.isEmpty) await _closeAll();
+      return 'A room with that name already exists.';
+    }
+
+    // Creating a room means you want to be in it.
+    await setActiveRoom(roomId);
+    return null;
   }
 
   Future<bool> leaveRoom(String roomId) async {
@@ -375,7 +423,21 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
 
     if (type == 'room:joined') {
       _transport ??= from;
-      if (_transport == from) await _onRoomJoined(e);
+      if (_transport == from) {
+        await _onRoomJoined(e);
+        final pending = _pendingCreate;
+        if (pending != null && !pending.isCompleted) {
+          pending.complete(e['roomId']?.toString());
+        }
+      }
+      return;
+    }
+
+    if (type == 'room:error') {
+      final pending = _pendingCreate;
+      if (_transport == from && pending != null && !pending.isCompleted) {
+        pending.complete(null);
+      }
       return;
     }
 
@@ -490,7 +552,9 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
     // The first room you join is the one you hear. Joining more rooms
     // keeps them silent until you switch to them.
     final active = state.activeRoomId;
-    if (active == null || !state.isInRoom(active)) {
+    if (_activateOnJoin.remove(roomId) ||
+        active == null ||
+        !state.isInRoom(active)) {
       await setActiveRoom(roomId);
     } else {
       _reportVoiceState(roomId);
@@ -720,11 +784,10 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
 
       _applyLocalMute(true);
 
-      try {
-        await Helper.setSpeakerphoneOn(true);
-      } catch (error) {
-        developer.log('Speakerphone unavailable: $error', name: 'Voice');
-      }
+      // Follow earphones/headsets as they're plugged in or unplugged.
+      navigator.mediaDevices.ondevicechange = (_) => _scheduleAudioRoute();
+      _lastAudioDevices = null;
+      await _routeAudio();
 
       return true;
     } catch (error) {
@@ -738,7 +801,58 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
     _micTrack?.enabled = !muted;
   }
 
+  // ==========================================================
+  // AUDIO ROUTING (speaker / earphones / Bluetooth)
+  // ==========================================================
+
+  Timer? _routeDebounce;
+  String? _lastAudioDevices;
+
+  void _scheduleAudioRoute() {
+    _routeDebounce?.cancel();
+    _routeDebounce = Timer(
+      const Duration(milliseconds: 400),
+      () => unawaited(_routeAudio()),
+    );
+  }
+
+  /// Bluetooth headset first, then wired earphones, otherwise the
+  /// loudspeaker. Android moves the microphone with the output, so a
+  /// headset's own mic is used while it's connected.
+  ///
+  /// Never force the speaker on: that pins the output, and earphones
+  /// plugged in later would be ignored.
+  Future<void> _routeAudio() async {
+    if (_localStream == null) return;
+
+    try {
+      // Re-route only when the set of devices actually changed; our own
+      // selection also fires a device-change event.
+      final devices = await navigator.mediaDevices.enumerateDevices();
+      final signature =
+          (devices
+                  .where(
+                    (d) => d.kind == 'audiooutput' || d.kind == 'audioinput',
+                  )
+                  .map((d) => '${d.kind}:${d.deviceId}')
+                  .toList()
+                ..sort())
+              .join('|');
+      if (signature == _lastAudioDevices) return;
+      _lastAudioDevices = signature;
+
+      await Helper.setSpeakerphoneOnButPreferBluetooth();
+      developer.log('Audio route updated: $signature', name: 'Voice');
+    } catch (error) {
+      developer.log('Audio routing failed: $error', name: 'Voice');
+    }
+  }
+
   Future<void> _releaseMicrophone() async {
+    navigator.mediaDevices.ondevicechange = null;
+    _routeDebounce?.cancel();
+    _lastAudioDevices = null;
+
     final stream = _localStream;
     _localStream = null;
     if (stream == null) return;

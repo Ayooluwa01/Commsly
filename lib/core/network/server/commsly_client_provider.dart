@@ -198,6 +198,7 @@ class CommslyClient extends Notifier<ClientState> {
                 (type.startsWith('rtc:') ||
                     type.startsWith('room:peer-') ||
                     type == 'room:joined' ||
+                    type == 'room:error' ||
                     type == 'room:left' ||
                     type == 'room:deleted')) {
               _emitVoice(decoded);

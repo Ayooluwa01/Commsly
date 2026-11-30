@@ -59,6 +59,7 @@ dependencies:
   change_app_package_name: ^1.4.0
   lottie: ^3.6.1
   intl: ^0.20.2
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
@@ -84,13 +85,14 @@ flutter_launcher_icons:
     image_path: assets/images/ios/AppIcon~ios-marketing.png
 
 # Run `dart run flutter_native_splash:create` after changing this.
-# Colors match AppColors.background so the splash hands off to the first
-# screen without a flash. The app is light-only, so dark mode uses the same.
+# Colors match the light and dark palette backgrounds (app_palette.dart)
+# so the splash hands off to the first screen without a flash.
 flutter_native_splash:
   android: true
   ios: true
   web: true
   color: "#F7FAFF"
+  color_dark: "#0A1324"
   # Transparent mark; logo.png has a solid black background.
   image: assets/images/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png
   android_gravity: center
@@ -99,6 +101,7 @@ flutter_native_splash:
   fullscreen: false
   android_12:
     color: "#F7FAFF"
+    color_dark: "#0A1324"
     image: assets/images/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

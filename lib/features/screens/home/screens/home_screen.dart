@@ -1,4 +1,5 @@
 import 'dart:developer' as developer;
+import 'package:commsly/themes/app_palette.dart';
 
 import 'package:commsly/core/network/server/hosted_server_provider.dart';
 import 'package:commsly/core/network/discovery/discovery_provider.dart';
@@ -8,7 +9,10 @@ import 'package:commsly/core/router/routeNames.dart';
 import 'package:commsly/core/utils/local_network_permission.dart';
 import 'package:commsly/themes/appText_styling.dart';
 import 'package:commsly/themes/app_colors.dart';
+import 'package:commsly/core/network/rooms_provider.dart';
 import 'package:commsly/core/widgets/commsly_header.dart';
+import 'package:commsly/features/screens/home/widgets/getting_started_card.dart';
+import 'package:commsly/features/screens/home/widgets/home_server_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -122,6 +126,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final hostedName = ref.watch(hostedServerNameProvider);
 
     final hasHostedServer = serverState.isRunning && hostedName != null;
+    final onServer = ref.watch(isOnServerProvider);
 
     // Do not start discovery until permission handling is complete.
     final nearbyServers = _localNetworkReady
@@ -129,7 +134,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         : null;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
@@ -146,103 +151,121 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   bottomNavInset(context),
                 ),
                 sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    const CommslyHeader(),
+                  // On a server, Home is about your rooms. Otherwise it
+                  // helps you start or find one.
+                  delegate: SliverChildListDelegate(
+                    onServer
+                        ? const [
+                            CommslyHeader(),
+                            SizedBox(height: 24),
+                            HomeServerSection(),
+                          ]
+                        : [
+                            const CommslyHeader(),
 
-                    const SizedBox(height: 24),
+                            const SizedBox(height: 24),
 
-                    _buildBanner(),
+                            _buildBanner(),
 
-                    const SizedBox(height: 10),
+                            const SizedBox(height: 10),
 
-                    _buildActions(context),
+                            _buildActions(context),
 
-                    const SizedBox(height: 14),
+                            const SizedBox(height: 20),
 
-                    _buildSectionHeader(
-                      icon: Icons.wifi_rounded,
-                      title: 'Nearby Servers',
-                      action: 'Refresh',
-                      actionIcon: Icons.refresh_rounded,
-                      onAction: _refreshServers,
-                    ),
+                            const GettingStartedCard(),
 
-                    const SizedBox(height: 8),
+                            _buildSectionHeader(
+                              icon: Icons.wifi_rounded,
+                              title: 'Nearby Servers',
+                              action: 'Refresh',
+                              actionIcon: Icons.refresh_rounded,
+                              onAction: _refreshServers,
+                            ),
 
-                    if (hasHostedServer)
-                      _buildMyServerCard(context, hostedName),
+                            const SizedBox(height: 8),
 
-                    // DISCOVERY STATES
-                    if (_checkingLocalNetwork)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 30),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (!_localNetworkReady)
-                      _buildPermissionDeniedCard()
-                    else
-                      nearbyServers!.when(
-                        data: (servers) {
-                          final remote = servers
-                              .where(
-                                (server) =>
-                                    !(hasHostedServer &&
-                                        server.name == hostedName),
-                              )
-                              .toList();
+                            if (hasHostedServer)
+                              _buildMyServerCard(context, hostedName),
 
-                          if (remote.isEmpty) {
-                            return hasHostedServer
-                                ? const SizedBox.shrink()
-                                : _buildEmptyNearbyServer();
-                          }
-
-                          return Column(
-                            children: remote
-                                .map(
-                                  (server) =>
-                                      _buildNearbyServerCard(context, server),
-                                )
-                                .toList(),
-                          );
-                        },
-                        loading: () => hasHostedServer
-                            ? const SizedBox.shrink()
-                            : const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 24),
+                            // DISCOVERY STATES
+                            if (_checkingLocalNetwork)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 30),
                                 child: Center(
                                   child: CircularProgressIndicator(),
                                 ),
+                              )
+                            else if (!_localNetworkReady)
+                              _buildPermissionDeniedCard()
+                            else
+                              nearbyServers!.when(
+                                data: (servers) {
+                                  final remote = servers
+                                      .where(
+                                        (server) =>
+                                            !(hasHostedServer &&
+                                                server.name == hostedName),
+                                      )
+                                      .toList();
+
+                                  if (remote.isEmpty) {
+                                    return hasHostedServer
+                                        ? const SizedBox.shrink()
+                                        : _buildEmptyNearbyServer();
+                                  }
+
+                                  return Column(
+                                    children: remote
+                                        .map(
+                                          (server) => _buildNearbyServerCard(
+                                            context,
+                                            server,
+                                          ),
+                                        )
+                                        .toList(),
+                                  );
+                                },
+                                loading: () => hasHostedServer
+                                    ? const SizedBox.shrink()
+                                    : const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 24,
+                                        ),
+                                        child: Center(
+                                          child: CircularProgressIndicator(),
+                                        ),
+                                      ),
+                                error: (error, stack) {
+                                  developer.log(
+                                    'Nearby server discovery error',
+                                    error: error,
+                                    stackTrace: stack,
+                                  );
+
+                                  return hasHostedServer
+                                      ? const SizedBox.shrink()
+                                      : _buildEmptyNearbyServer();
+                                },
                               ),
-                        error: (error, stack) {
-                          developer.log(
-                            'Nearby server discovery error',
-                            error: error,
-                            stackTrace: stack,
-                          );
 
-                          return hasHostedServer
-                              ? const SizedBox.shrink()
-                              : _buildEmptyNearbyServer();
-                        },
-                      ),
+                            const SizedBox(height: 14),
 
-                    const SizedBox(height: 14),
+                            _buildSectionHeader(
+                              icon: Icons.history_rounded,
+                              title: 'Recent Activity',
+                              action: 'See All',
+                              actionIcon: Icons.chevron_right_rounded,
+                              onAction: () {
+                                // Open activity history when implemented.
+                              },
+                            ),
 
-                    _buildSectionHeader(
-                      icon: Icons.history_rounded,
-                      title: 'Recent Activity',
-                      action: 'See All',
-                      actionIcon: Icons.chevron_right_rounded,
-                      onAction: () {
-                        // Open activity history when implemented.
-                      },
-                    ),
+                            const SizedBox(height: 8),
 
-                    const SizedBox(height: 8),
-
-                    _buildNoRecentActivity(),
-                  ]),
+                            _buildNoRecentActivity(),
+                          ],
+                  ),
                 ),
               ),
             ],
@@ -259,9 +282,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(_radius),
-        border: Border.all(color: AppColors.softBlue),
+        border: Border.all(color: context.colors.softBlue),
         boxShadow: [
           BoxShadow(
             color: AppColors.navy.withValues(alpha: 0.035),
@@ -277,7 +300,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             height: 68,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Icon(
@@ -293,7 +316,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             'Local Network Access Required',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodyLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -305,7 +328,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             'Commsly servers on your local Wi-Fi or hotspot.',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodySmall.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.6,
             ),
           ),
@@ -339,7 +362,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -352,7 +375,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: AppColors.softBlue,
+                    color: context.colors.softBlue,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
@@ -372,7 +395,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyling.labelLarge.copyWith(
-                          color: AppColors.textPrimary,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -382,7 +405,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       Text(
                         '${server.address}:${server.port}',
                         style: AppTextStyling.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -414,9 +437,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: Ink(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.colors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.softBlue),
+            border: Border.all(color: context.colors.softBlue),
             boxShadow: [
               BoxShadow(
                 color: AppColors.navy.withValues(alpha: 0.04),
@@ -432,7 +455,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 height: 54,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.softBlue,
+                  color: context.colors.softBlue,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Icon(
@@ -454,7 +477,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyling.labelLarge.copyWith(
                         fontSize: 15,
-                        color: AppColors.textPrimary,
+                        color: context.colors.textPrimary,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -487,7 +510,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         Text(
                           '• My Server',
                           style: AppTextStyling.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -551,8 +574,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         final isCompact = constraints.maxWidth < 560;
 
         final createButton = _buildButton(
-          'Create Server',
-          'Start a new server',
+          'Start a server',
+          'Your phone becomes the hub',
           () {
             final current = ref.read(serverControllerProvider);
 
@@ -577,8 +600,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
 
         final joinButton = _buildButton(
-          'Join Server',
-          'Connect to existing',
+          'Join a server',
+          'Find one on this Wi-Fi',
           () {
             final current = ref.read(serverControllerProvider);
 
@@ -595,11 +618,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
             if (current.isBusy) return;
 
-            context.push('/join-server');
+            context.push(Routenames.joinServer);
           },
           icon: Icons.qr_code_scanner_sharp,
           gradient: AppColors.whiteGradient,
-          textColor: AppColors.textPrimary,
+          textColor: context.colors.textPrimary,
         );
 
         if (isCompact) {
@@ -626,10 +649,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     IconData icon = Icons.add,
     Gradient gradient = AppColors.primaryGradient,
     Color iconColor = AppColors.primary,
-    Color iconBackgroundColor = AppColors.surface,
+    Color? iconBackgroundColor,
     Color textColor = Colors.white,
   }) {
     final isSecondary = gradient == AppColors.whiteGradient;
+    final iconBg = iconBackgroundColor ?? context.colors.surface;
 
     return Material(
       color: Colors.transparent,
@@ -638,10 +662,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         borderRadius: BorderRadius.circular(16),
         child: Ink(
           decoration: BoxDecoration(
-            gradient: gradient,
+            // The secondary card is a flat tint so it adapts to dark mode.
+            gradient: isSecondary ? null : gradient,
+            color: isSecondary ? context.colors.softBlue : null,
             borderRadius: BorderRadius.circular(16),
             border: isSecondary
-                ? Border.all(color: Colors.grey.shade200)
+                ? Border.all(color: context.colors.border)
                 : null,
             boxShadow: [
               BoxShadow(
@@ -660,7 +686,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: iconBackgroundColor,
+                    color: iconBg,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(icon, color: iconColor, size: 20),
@@ -725,8 +751,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           width: 38,
           height: 38,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: AppColors.softBlue,
+          decoration: BoxDecoration(
+            color: context.colors.softBlue,
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: AppColors.primary, size: 22),
@@ -738,7 +764,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: Text(
             title,
             style: AppTextStyling.headlineMedium.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
               fontSize: 18,
             ),
@@ -751,7 +777,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           icon: Icon(actionIcon, size: 18),
           label: Text(action),
           style: TextButton.styleFrom(
-            foregroundColor: AppColors.textSecondary,
+            foregroundColor: context.colors.textSecondary,
             textStyle: AppTextStyling.labelMedium,
             padding: EdgeInsets.zero,
           ),
@@ -781,7 +807,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       description:
           'Your server and room activity will appear here once '
           'you create or join a server.',
-      iconColor: AppColors.textSecondary,
+      iconColor: context.colors.textSecondary,
     );
   }
 
@@ -797,9 +823,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(_radius),
-        border: Border.all(color: AppColors.softBlue),
+        border: Border.all(color: context.colors.softBlue),
         boxShadow: [
           BoxShadow(
             color: AppColors.navy.withValues(alpha: 0.035),
@@ -815,7 +841,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             height: 68,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Icon(icon, size: 32, color: iconColor),
@@ -827,7 +853,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             title,
             textAlign: TextAlign.center,
             style: AppTextStyling.bodyLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -838,7 +864,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             description,
             textAlign: TextAlign.center,
             style: AppTextStyling.bodySmall.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.6,
             ),
           ),

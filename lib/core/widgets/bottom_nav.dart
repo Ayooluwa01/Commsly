@@ -1,3 +1,5 @@
+import 'package:commsly/core/widgets/active_room_bar.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -21,80 +23,92 @@ class BottomNav extends StatelessWidget {
     final selectedIndex = navigationShell.currentIndex;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: navigationShell,
       extendBody: true,
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Container(
-          height: 78,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: const Color(0xFFEAF0FA), width: 1),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.navy.withValues(alpha: 0.10),
-                blurRadius: 28,
-                spreadRadius: 0,
-                offset: const Offset(0, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Your active room, one tap away from every tab.
+            const ActiveRoomBar(),
+            Container(
+              height: 78,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              decoration: BoxDecoration(
+                color: context.colors.surface,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: context.colors.border, width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.navy.withValues(alpha: 0.10),
+                    blurRadius: 28,
+                    spreadRadius: 0,
+                    offset: const Offset(0, 8),
+                  ),
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.04),
+                    blurRadius: 16,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.04),
-                blurRadius: 16,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _navItem(
-                  index: 0,
-                  selectedIndex: selectedIndex,
-                  icon: Icons.home_outlined,
-                  activeIcon: Icons.home_rounded,
-                  label: 'Home',
-                ),
-              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _navItem(
+                      context,
+                      index: 0,
+                      selectedIndex: selectedIndex,
+                      icon: Icons.home_outlined,
+                      activeIcon: Icons.home_rounded,
+                      label: 'Home',
+                    ),
+                  ),
 
-              Expanded(
-                child: _navItem(
-                  index: 1,
-                  selectedIndex: selectedIndex,
-                  icon: Icons.people_alt_outlined,
-                  activeIcon: Icons.people,
-                  label: 'Rooms',
-                ),
+                  Expanded(
+                    child: _navItem(
+                      context,
+                      index: 1,
+                      selectedIndex: selectedIndex,
+                      icon: Icons.people_alt_outlined,
+                      activeIcon: Icons.people,
+                      label: 'Rooms',
+                    ),
+                  ),
+                  Expanded(
+                    child: _navItem(
+                      context,
+                      index: 2,
+                      selectedIndex: selectedIndex,
+                      icon: Icons.cell_tower_outlined,
+                      activeIcon: Icons.cell_tower_rounded,
+                      label: 'Server',
+                    ),
+                  ),
+                  Expanded(
+                    child: _navItem(
+                      context,
+                      index: 3,
+                      selectedIndex: selectedIndex,
+                      icon: Icons.settings_outlined,
+                      activeIcon: Icons.settings_rounded,
+                      label: 'Settings',
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: _navItem(
-                  index: 2,
-                  selectedIndex: selectedIndex,
-                  icon: Icons.cell_tower_outlined,
-                  activeIcon: Icons.cell_tower_rounded,
-                  label: 'Server',
-                ),
-              ),
-              Expanded(
-                child: _navItem(
-                  index: 3,
-                  selectedIndex: selectedIndex,
-                  icon: Icons.settings_outlined,
-                  activeIcon: Icons.settings_rounded,
-                  label: 'Settings',
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _navItem({
+  Widget _navItem(
+    BuildContext context, {
     required int index,
     required int selectedIndex,
     required IconData icon,
@@ -118,11 +132,7 @@ class BottomNav extends StatelessWidget {
               height: 36,
               width: isSelected ? 64 : 48,
               decoration: BoxDecoration(
-                gradient: isSelected
-                    ? const LinearGradient(
-                        colors: [Color(0xFFE6F2FF), Color(0xFFD8EAFF)],
-                      )
-                    : null,
+                color: isSelected ? context.colors.softBlue : null,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: AnimatedSwitcher(

@@ -13,6 +13,7 @@ import 'package:commsly/features/screens/connected/screen/server_dashboard_scree
 
 import 'package:commsly/features/screens/settings/screen/settings_screen.dart';
 
+import 'package:commsly/features/screens/onboarding/onboarding_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -22,10 +23,17 @@ final _roomsNavigatorKey = GlobalKey<NavigatorState>();
 final _connectedNavigatorKey = GlobalKey<NavigatorState>();
 final _settingsNavigatorKey = GlobalKey<NavigatorState>();
 
-final appRouter = GoRouter(
+/// Built once at startup; [showWelcome] opens the tutorial first.
+GoRouter createAppRouter({required bool showWelcome}) => GoRouter(
   navigatorKey: _rootNavigatorKey,
-  initialLocation: Routenames.homescreen,
+  initialLocation: showWelcome ? Routenames.welcome : Routenames.homescreen,
   routes: [
+    GoRoute(
+      path: Routenames.welcome,
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) =>
+          OnboardingScreen(replay: state.uri.queryParameters['replay'] == '1'),
+    ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
         return BottomNav(navigationShell: navigationShell);

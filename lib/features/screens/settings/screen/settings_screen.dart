@@ -1,10 +1,14 @@
+import 'package:commsly/core/router/routeNames.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/voice/voice_room_controller.dart';
 import 'package:commsly/core/widgets/commsly_header.dart';
 import 'package:commsly/features/providers/display_name_provider.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
+import 'package:commsly/features/providers/theme_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -62,7 +66,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final changed = current != (savedName ?? '');
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
@@ -72,7 +76,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Text(
               'Settings',
               style: AppTextStyling.headlineMedium.copyWith(
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -80,7 +84,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Text(
               'PROFILE',
               style: AppTextStyling.labelMedium.copyWith(
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.8,
               ),
@@ -89,9 +93,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: context.colors.surface,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.softBlue),
+                border: Border.all(color: context.colors.softBlue),
               ),
               child: Form(
                 key: _formKey,
@@ -102,7 +106,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       children: [
                         CircleAvatar(
                           radius: 26,
-                          backgroundColor: AppColors.softBlue,
+                          backgroundColor: context.colors.softBlue,
                           child: Text(
                             _initials(current.isEmpty ? '?' : current),
                             style: AppTextStyling.headlineMedium.copyWith(
@@ -120,7 +124,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               Text(
                                 'Display name',
                                 style: AppTextStyling.labelLarge.copyWith(
-                                  color: AppColors.textPrimary,
+                                  color: context.colors.textPrimary,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -128,7 +132,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               Text(
                                 'Shown to everyone in your rooms',
                                 style: AppTextStyling.bodySmall.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: context.colors.textSecondary,
                                 ),
                               ),
                             ],
@@ -146,7 +150,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       decoration: InputDecoration(
                         hintText: 'Your name',
                         filled: true,
-                        fillColor: AppColors.softBlue.withValues(alpha: 0.6),
+                        fillColor: context.colors.softBlue.withValues(
+                          alpha: 0.6,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide.none,
@@ -172,9 +178,212 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 26),
+            _appearanceSection(context),
+            const SizedBox(height: 26),
+            Text(
+              'HELP',
+              style: AppTextStyling.labelMedium.copyWith(
+                color: context.colors.textSecondary,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Material(
+              color: context.colors.surface,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => context.push(Routenames.welcomeReplay),
+                child: Ink(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: context.colors.softBlue),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: context.colors.softBlue,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.school_rounded,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'How Commsly works',
+                              style: AppTextStyling.labelLarge.copyWith(
+                                color: context.colors.textPrimary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Watch the short tutorial again',
+                              style: AppTextStyling.bodySmall.copyWith(
+                                color: context.colors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: context.colors.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  // ============================================================
+  // APPEARANCE
+  // ============================================================
+
+  Widget _appearanceSection(BuildContext context) {
+    final mode = ref.watch(themeProvider);
+    final theme = ref.read(themeProvider.notifier);
+    final isDarkNow = Theme.of(context).brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'APPEARANCE',
+          style: AppTextStyling.labelMedium.copyWith(
+            color: context.colors.textSecondary,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 12, 18),
+          decoration: BoxDecoration(
+            color: context.colors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: context.colors.border),
+          ),
+          child: Column(
+            children: [
+              // Quick toggle: flips light/dark from whatever is showing.
+              Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: context.colors.softBlue,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isDarkNow
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Dark mode',
+                          style: AppTextStyling.labelLarge.copyWith(
+                            color: context.colors.textPrimary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          mode == ThemeMode.system
+                              ? 'Following your phone'
+                              : (isDarkNow ? 'On' : 'Off'),
+                          style: AppTextStyling.bodySmall.copyWith(
+                            color: context.colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: isDarkNow,
+                    onChanged: (_) =>
+                        theme.toggle(Theme.of(context).brightness),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      icon: Icon(Icons.phone_android_rounded, size: 18),
+                      label: Text('System'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      icon: Icon(Icons.light_mode_rounded, size: 18),
+                      label: Text('Light'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      icon: Icon(Icons.dark_mode_rounded, size: 18),
+                      label: Text('Dark'),
+                    ),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (selection) =>
+                      theme.setTheme(selection.first),
+                  style: ButtonStyle(
+                    backgroundColor: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.selected)
+                          ? AppColors.primary
+                          : context.colors.softBlue,
+                    ),
+                    foregroundColor: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.selected)
+                          ? Colors.white
+                          : context.colors.textPrimary,
+                    ),
+                    side: WidgetStatePropertyAll(
+                      BorderSide(color: context.colors.border),
+                    ),
+                    textStyle: WidgetStatePropertyAll(
+                      AppTextStyling.labelMedium.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

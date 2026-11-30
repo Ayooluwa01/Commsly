@@ -1,4 +1,5 @@
 import 'package:commsly/core/network/server/hosted_server_provider.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
 import 'package:commsly/core/router/routeNames.dart';
 import 'package:commsly/themes/app_colors.dart';
@@ -18,7 +19,7 @@ class ConnectedScreen extends ConsumerWidget {
     final hosting = state.isRunning && name != null;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -43,13 +44,13 @@ class ConnectedScreen extends ConsumerWidget {
               Text(
                 'Active Server',
                 style: AppTextStyling.headlineMedium.copyWith(
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 16),
               Material(
-                color: AppColors.surface,
+                color: context.colors.surface,
                 borderRadius: BorderRadius.circular(18),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
@@ -64,7 +65,7 @@ class ConnectedScreen extends ConsumerWidget {
                           width: 54,
                           height: 54,
                           decoration: BoxDecoration(
-                            color: AppColors.softBlue,
+                            color: context.colors.softBlue,
                             borderRadius: BorderRadius.circular(15),
                           ),
                           child: const Icon(
@@ -82,14 +83,14 @@ class ConnectedScreen extends ConsumerWidget {
                                 name ?? 'Server',
                                 style: AppTextStyling.bodyLarge.copyWith(
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimary,
+                                  color: context.colors.textPrimary,
                                 ),
                               ),
                               const SizedBox(height: 5),
                               Text(
                                 'Running • My Server',
                                 style: AppTextStyling.bodySmall.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: context.colors.textSecondary,
                                 ),
                               ),
                             ],
@@ -110,17 +111,17 @@ class ConnectedScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.wifi_off_rounded,
                   size: 60,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
                 const SizedBox(height: 16),
                 Text(
                   'No Active Server',
                   style: AppTextStyling.headlineMedium.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -128,7 +129,7 @@ class ConnectedScreen extends ConsumerWidget {
                   'Create or join a server to communicate.',
                   textAlign: TextAlign.center,
                   style: AppTextStyling.bodyMedium.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 20),

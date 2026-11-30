@@ -1,4 +1,5 @@
 import 'package:commsly/core/router/routeNames.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/widgets/logo.dart';
 import 'package:commsly/features/providers/display_name_provider.dart';
 import 'package:commsly/themes/app_colors.dart';
@@ -26,7 +27,7 @@ class CommslyHeader extends ConsumerWidget {
         RichText(
           text: TextSpan(
             style: AppTextStyling.headlineLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.8,
             ),
@@ -42,7 +43,7 @@ class CommslyHeader extends ConsumerWidget {
         const Spacer(),
         if (showSettings) ...[
           Material(
-            color: AppColors.softBlue,
+            color: context.colors.softBlue,
             shape: const CircleBorder(),
             child: InkWell(
               onTap: () => context.go(Routenames.settings),

@@ -6,12 +6,8 @@ abstract final class AppColors {
   static const cyan = Color(0xFF13C9F4);
   static const mint = Color(0xFF20D8B4);
 
-  static const background = Color(0xFFF7FAFF);
-  static const surface = Color(0xFFFFFFFF);
-  static const softBlue = Color(0xFFE8F2FF);
-
-  static const textPrimary = Color(0xFF071C3D);
-  static const textSecondary = Color(0xFF6C7D99);
+  // Background, surface, text and tint colors differ between light and
+  // dark mode: use `context.colors` (see app_palette.dart).
 
   static const success = Color(0xFF18B879);
   static const warning = Color(0xFFFFA726);
@@ -31,7 +27,7 @@ abstract final class AppColors {
   static const whiteGradient = LinearGradient(
     begin: Alignment(0.00, 1.00),
     end: Alignment(-0.00, -1.00),
-    colors: [AppColors.softBlue, const Color(0xFFEC4899)],
+    colors: [Color(0xFFE8F2FF), Color(0xFFEC4899)],
     stops: [1.00, 1.00],
     tileMode: TileMode.clamp,
   );

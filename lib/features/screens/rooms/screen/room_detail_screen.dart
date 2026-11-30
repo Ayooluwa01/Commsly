@@ -1,19 +1,28 @@
 import 'package:commsly/core/network/server/commsly_client_provider.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
+import 'package:commsly/core/voice/voice_room_controller.dart';
+import 'package:commsly/features/providers/display_name_provider.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-// Member presence model for this screen.
-// Later, these values will come from the WebSocket voice events.
+// Member presence model for this screen, built from the voice session.
 class RoomMember {
   final String id;
   final String name;
   final bool isSpeaking;
   final bool isMuted;
   final bool isHost;
+  final bool isConnecting;
+
+  /// Member has another room's audio active, so they can't hear this one.
+  final bool isAway;
+
+  /// Name used for the avatar initials (your own tile is labelled "You").
+  final String? avatarName;
 
   const RoomMember({
     required this.id,
@@ -21,6 +30,9 @@ class RoomMember {
     this.isSpeaking = false,
     this.isMuted = false,
     this.isHost = false,
+    this.isConnecting = false,
+    this.isAway = false,
+    this.avatarName,
   });
 }
 
@@ -28,14 +40,10 @@ class RoomDetailScreen extends ConsumerStatefulWidget {
   final String roomId;
   final String roomName;
 
-  // Pass actual remote members when presence tracking is ready.
-  final List<RoomMember> members;
-
   const RoomDetailScreen({
     super.key,
     required this.roomId,
     required this.roomName,
-    this.members = const [],
   });
 
   @override
@@ -43,54 +51,85 @@ class RoomDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
-  bool _micEnabled = false;
   bool _leaving = false;
+  bool _joining = false;
+
+  // Mic is on when joined and not muted (Meet-style toggle).
+  bool _micEnabled = false;
 
   static const Color _green = Color(0xFF12BA82);
   static const Color _red = Color(0xFFFF4569);
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(voiceRoomProvider.select((voice) => voice.error), (_, error) {
+      if (error == null || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), behavior: SnackBarBehavior.floating),
+      );
+      ref.read(voiceRoomProvider.notifier).clearError();
+    });
+
     final hosting = ref.watch(serverControllerProvider).isRunning;
     final client = ref.watch(commslyClientProvider);
+    final voice = ref.watch(voiceRoomProvider);
 
-    final hostRoom = hosting
-        ? ref
+    final session = voice.session(widget.roomId);
+    final isJoined = voice.isInRoom(widget.roomId);
+    final isActive = voice.isActive(widget.roomId);
+    final isConnecting = _joining || voice.isJoining(widget.roomId);
+    final participants = session?.participants ?? const <VoiceParticipant>[];
+
+    _micEnabled = voice.isTransmitting(widget.roomId);
+
+    // Outside the room, fall back to the server's member count.
+    final int memberCount;
+    if (isJoined) {
+      memberCount = participants.length + 1;
+    } else if (hosting) {
+      memberCount =
+          ref
               .read(commslyServerProvider)
               .rooms
               .where((r) => r.id == widget.roomId)
               .firstOrNull
-        : null;
+              ?.memberCount ??
+          0;
+    } else {
+      memberCount =
+          client.rooms
+              .where((r) => r.id == widget.roomId)
+              .firstOrNull
+              ?.memberCount ??
+          0;
+    }
 
-    final clientRoom = !hosting
-        ? client.rooms.where((r) => r.id == widget.roomId).firstOrNull
-        : null;
-
-    final isJoined = hosting
-        ? (hostRoom?.hostJoined ?? false)
-        : (clientRoom?.isJoined ?? false);
-
-    final memberCount = hosting
-        ? (hostRoom?.memberCount ?? 0)
-        : (clientRoom?.memberCount ?? 0);
-
-    final isHost = hosting;
-
-    // The local user is known. Other members come from the
-    // optional members input until real presence is implemented.
     final members = <RoomMember>[
       RoomMember(
-        id: 'local-user',
+        id: session?.selfId ?? 'local-user',
         name: 'You',
-        isSpeaking: _micEnabled,
+        avatarName: ref.watch(displayNameProvider),
+        isSpeaking: _micEnabled && voice.localSpeaking,
         isMuted: !_micEnabled,
-        isHost: isHost,
+        isHost: hosting,
+        isAway: isJoined && !isActive,
       ),
-      ...widget.members.where((member) => member.id != 'local-user'),
+      if (isJoined)
+        ...participants.map(
+          (p) => RoomMember(
+            id: p.peerId,
+            name: p.name,
+            isSpeaking: p.speaking,
+            isMuted: p.muted,
+            isHost: p.isHost,
+            isConnecting: p.isConnecting,
+            isAway: !p.listening,
+          ),
+        ),
     ];
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       appBar: _appBar(context, memberCount),
       body: SafeArea(
         child: Column(
@@ -112,11 +151,15 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
                     const SizedBox(height: 16),
 
-                    _membersGrid(members),
+                    _membersGrid(members, isJoined: isJoined),
 
                     const SizedBox(height: 30),
 
-                    _microphoneSection(isJoined),
+                    _microphoneSection(
+                      isJoined,
+                      micAvailable: voice.micAvailable,
+                      isActive: isActive,
+                    ),
 
                     const SizedBox(height: 22),
 
@@ -127,7 +170,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                 ),
               ),
             ),
-            _bottomAction(isJoined: isJoined),
+            _bottomAction(isJoined: isJoined, isConnecting: isConnecting),
           ],
         ),
       ),
@@ -140,15 +183,15 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
   PreferredSizeWidget _appBar(BuildContext context, int memberCount) {
     return AppBar(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       elevation: 0,
       scrolledUnderElevation: 0,
       toolbarHeight: 78,
       leading: IconButton(
         onPressed: () => Navigator.of(context).pop(),
-        icon: const Icon(
+        icon: Icon(
           Icons.arrow_back_ios_new_rounded,
-          color: AppColors.navy,
+          color: context.colors.textPrimary,
           size: 20,
         ),
       ),
@@ -160,7 +203,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
             width: 52,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               borderRadius: BorderRadius.circular(15),
             ),
             child: Icon(
@@ -180,7 +223,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyling.labelLarge.copyWith(
                     fontSize: 17,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -201,7 +244,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyling.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -214,8 +257,11 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       ),
       actions: [
         PopupMenuButton<String>(
-          color: AppColors.surface,
-          icon: const Icon(Icons.more_vert_rounded, color: AppColors.navy),
+          color: context.colors.surface,
+          icon: Icon(
+            Icons.more_vert_rounded,
+            color: context.colors.textPrimary,
+          ),
           onSelected: (value) {
             if (value == 'leave') {
               _confirmLeaveRoom();
@@ -248,7 +294,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
-        color: AppColors.softBlue,
+        color: context.colors.softBlue,
         borderRadius: BorderRadius.circular(21),
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.06)),
       ),
@@ -259,7 +305,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
             height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.colors.surface,
               borderRadius: BorderRadius.circular(17),
             ),
             child: Icon(
@@ -279,7 +325,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyling.labelLarge.copyWith(
                     fontSize: 16,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -287,7 +333,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                 Text(
                   'Team communication room',
                   style: AppTextStyling.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -318,7 +364,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                   style: AppTextStyling.labelMedium.copyWith(
                     // color: isJoined
                     //     ? const Color(0xFF0A986A)
-                    //     : AppColors.textSecondary,
+                    //     : context.colors.textSecondary,
                     fontWeight: FontWeight.w800,
                     fontSize: 11,
                   ),
@@ -342,8 +388,8 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           width: 38,
           height: 38,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: AppColors.softBlue,
+          decoration: BoxDecoration(
+            color: context.colors.softBlue,
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: AppColors.primary, size: 22),
@@ -353,7 +399,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           title,
           style: AppTextStyling.headlineMedium.copyWith(
             fontSize: 18,
-            color: AppColors.textPrimary,
+            color: context.colors.textPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -361,7 +407,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
     );
   }
 
-  Widget _membersGrid(List<RoomMember> members) {
+  Widget _membersGrid(List<RoomMember> members, {required bool isJoined}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
@@ -386,14 +432,15 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               );
             },
           ),
-          if (widget.members.isEmpty) ...[
+          if (members.length == 1) ...[
             const SizedBox(height: 23),
             Text(
-              'Other member details will appear here '
-              'when presence tracking is enabled.',
+              isJoined
+                  ? 'No one else is here yet. Members appear as they join.'
+                  : 'Join the room to see who is here and start talking.',
               textAlign: TextAlign.center,
               style: AppTextStyling.bodySmall.copyWith(
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 height: 1.5,
               ),
             ),
@@ -405,7 +452,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
   Widget _memberTile(RoomMember member) {
     final speaking = member.isSpeaking;
-    final color = speaking ? AppColors.primary : AppColors.textSecondary;
+    final color = speaking ? AppColors.primary : context.colors.textSecondary;
 
     return Column(
       children: [
@@ -418,7 +465,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: speaking ? AppColors.primary : AppColors.softBlue,
+                  color: speaking ? AppColors.primary : context.colors.softBlue,
                   width: speaking ? 3 : 2,
                 ),
                 boxShadow: speaking
@@ -432,9 +479,9 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               ),
               child: CircleAvatar(
                 radius: 33,
-                backgroundColor: AppColors.softBlue,
+                backgroundColor: context.colors.softBlue,
                 child: Text(
-                  _initials(member.name),
+                  _initials(member.avatarName ?? member.name),
                   style: AppTextStyling.headlineMedium.copyWith(
                     color: AppColors.primary,
                     fontWeight: FontWeight.w800,
@@ -448,9 +495,11 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: speaking ? AppColors.primary : AppColors.textSecondary,
+                  color: speaking
+                      ? AppColors.primary
+                      : context.colors.textSecondary,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.surface, width: 2),
+                  border: Border.all(color: context.colors.surface, width: 2),
                 ),
                 child: Icon(
                   member.isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
@@ -472,7 +521,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyling.labelMedium.copyWith(
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                   fontWeight: FontWeight.w800,
                   fontSize: 12,
                 ),
@@ -498,22 +547,26 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               decoration: BoxDecoration(
                 color: speaking
                     ? _green
-                    : AppColors.textSecondary.withValues(alpha: 0.6),
+                    : context.colors.textSecondary.withValues(alpha: 0.6),
                 shape: BoxShape.circle,
               ),
             ),
             const SizedBox(width: 5),
             Flexible(
               child: Text(
-                speaking
+                member.isConnecting
+                    ? 'Connecting…'
+                    : speaking
                     ? 'Speaking'
+                    : member.isAway
+                    ? 'In another room'
                     : member.isMuted
                     ? 'Muted'
                     : 'Listening',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyling.bodySmall.copyWith(
-                  color: speaking ? color : AppColors.textSecondary,
+                  color: speaking ? color : context.colors.textSecondary,
                   fontSize: 11,
                 ),
               ),
@@ -528,18 +581,18 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
   // MICROPHONE
   // ============================================================
 
-  Widget _microphoneSection(bool isJoined) {
+  Widget _microphoneSection(
+    bool isJoined, {
+    required bool micAvailable,
+    required bool isActive,
+  }) {
+    final roomAudioMuted = !isActive;
+
     return Column(
       children: [
         Center(
           child: GestureDetector(
-            onTap: isJoined
-                ? () {
-                    setState(() {
-                      _micEnabled = !_micEnabled;
-                    });
-                  }
-                : null,
+            onTap: isJoined ? () => _onMicTap(isActive) : null,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 230),
               width: 190,
@@ -548,7 +601,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
               decoration: BoxDecoration(
                 color: _micEnabled
                     ? _red.withValues(alpha: 0.08)
-                    : AppColors.softBlue.withValues(alpha: 0.7),
+                    : context.colors.softBlue.withValues(alpha: 0.7),
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: _micEnabled
@@ -593,13 +646,17 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           child: Text(
             !isJoined
                 ? 'You are not in this room'
+                : !isActive
+                ? 'Room audio is off'
+                : !micAvailable
+                ? 'Listening only'
                 : _micEnabled
-                ? 'Microphone is active'
-                : 'Tap to start speaking',
-            key: ValueKey('$_micEnabled-$isJoined'),
+                ? 'You are unmuted'
+                : 'You are muted',
+            key: ValueKey('$_micEnabled-$isJoined-$isActive'),
             textAlign: TextAlign.center,
             style: AppTextStyling.headlineMedium.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
               fontSize: 19,
             ),
@@ -609,45 +666,89 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
         const SizedBox(height: 8),
 
         Text(
-          _micEnabled
-              ? 'Tap again to turn off your microphone'
-              : 'Tap once to turn on your microphone',
+          !isJoined
+              ? 'Join the room to talk with everyone in it'
+              : !isActive
+              ? 'Tap the mic to switch to this room and talk. '
+                    'Your other rooms will go silent.'
+              : !micAvailable
+              ? 'Allow microphone access in Settings to speak'
+              : _micEnabled
+              ? 'Everyone in the room can hear you. Tap to mute.'
+              : 'Tap to unmute. No need to hold the button.',
           textAlign: TextAlign.center,
           style: AppTextStyling.bodyMedium.copyWith(
-            color: AppColors.textSecondary,
+            color: context.colors.textSecondary,
           ),
         ),
 
         const SizedBox(height: 16),
 
-        Container(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _statusChip(
+              icon: _micEnabled ? Icons.mic_rounded : Icons.mic_off_rounded,
+              label: _micEnabled ? 'Mic On' : 'Mic Off',
+              active: _micEnabled,
+              activeColor: _red,
+              onTap: isJoined ? () => _onMicTap(isActive) : null,
+            ),
+            const SizedBox(width: 10),
+            _statusChip(
+              icon: roomAudioMuted
+                  ? Icons.volume_off_rounded
+                  : Icons.volume_up_rounded,
+              label: roomAudioMuted ? 'Room Audio Off' : 'Room Audio On',
+              active: roomAudioMuted,
+              activeColor: AppColors.warning,
+              onTap: isJoined
+                  ? () => ref
+                        .read(voiceRoomProvider.notifier)
+                        .toggleRoomAudio(widget.roomId)
+                  : null,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _statusChip({
+    required IconData icon,
+    required String label,
+    required bool active,
+    required Color activeColor,
+    VoidCallback? onTap,
+  }) {
+    final color = active ? activeColor : AppColors.primary;
+
+    return Material(
+      color: active
+          ? activeColor.withValues(alpha: 0.1)
+          : context.colors.softBlue,
+      borderRadius: BorderRadius.circular(25),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(25),
+        onTap: onTap,
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-          decoration: BoxDecoration(
-            color: _micEnabled
-                ? _red.withValues(alpha: 0.08)
-                : AppColors.softBlue,
-            borderRadius: BorderRadius.circular(25),
-          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                _micEnabled ? Icons.mic_rounded : Icons.mic_off_rounded,
-                color: _micEnabled ? _red : AppColors.primary,
-                size: 17,
-              ),
+              Icon(icon, color: color, size: 17),
               const SizedBox(width: 7),
               Text(
-                _micEnabled ? 'Mic On' : 'Mic Off',
+                label,
                 style: AppTextStyling.labelMedium.copyWith(
-                  color: _micEnabled ? _red : AppColors.primary,
+                  color: color,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -656,7 +757,7 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: AppColors.softBlue,
+        color: context.colors.softBlue,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Row(
@@ -670,9 +771,10 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
           Expanded(
             child: Text(
               'Everyone in this room can speak at the same time. '
-              'No push-to-talk or speaking queue.',
+              'You can be in several rooms, but only one room\'s audio '
+              'is on at a time. Turning it on here silences the others.',
               style: AppTextStyling.bodySmall.copyWith(
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
                 height: 1.5,
               ),
             ),
@@ -686,11 +788,45 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
   // LEAVE ROOM
   // ============================================================
 
-  Widget _bottomAction({required bool isJoined}) {
+  Widget _bottomAction({required bool isJoined, required bool isConnecting}) {
+    if (!isJoined) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        color: context.colors.background,
+        child: SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: FilledButton.icon(
+            onPressed: isConnecting ? null : _joinRoom,
+            icon: isConnecting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.call_rounded),
+            label: Text(isConnecting ? 'Joining...' : 'Join Room'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              textStyle: AppTextStyling.labelLarge.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: context.colors.background,
         boxShadow: [
           BoxShadow(
             color: AppColors.navy.withValues(alpha: 0.035),
@@ -756,16 +892,11 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    setState(() {
-      _leaving = true;
-      _micEnabled = false;
-    });
+    setState(() => _leaving = true);
 
-    final isHosting = ref.read(serverControllerProvider).isRunning;
-
-    final success = isHosting
-        ? ref.read(commslyServerProvider).hostLeaveRoom(widget.roomId)
-        : ref.read(commslyClientProvider.notifier).leaveRoom(widget.roomId);
+    final success = await ref
+        .read(voiceRoomProvider.notifier)
+        .leaveRoom(widget.roomId);
 
     if (!mounted) return;
 
@@ -777,6 +908,32 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Unable to leave room.')));
+    }
+  }
+
+  /// In the active room the mic toggles mute. In a silent room it
+  /// switches this room on and unmutes, since tapping the mic means you
+  /// want to talk here.
+  void _onMicTap(bool isActive) {
+    final voice = ref.read(voiceRoomProvider.notifier);
+    if (isActive) {
+      voice.toggleMute();
+    } else {
+      voice.setActiveRoom(widget.roomId, unmute: true);
+    }
+  }
+
+  Future<void> _joinRoom() async {
+    setState(() => _joining = true);
+    final ok = await ref
+        .read(voiceRoomProvider.notifier)
+        .joinRoom(widget.roomId);
+    if (!mounted) return;
+    setState(() => _joining = false);
+    if (!ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Unable to join room.')));
     }
   }
 
@@ -817,9 +974,9 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
 
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
-      color: AppColors.surface,
+      color: context.colors.surface,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.softBlue),
+      border: Border.all(color: context.colors.softBlue),
       boxShadow: [
         BoxShadow(
           color: AppColors.navy.withValues(alpha: 0.035),

@@ -4,6 +4,10 @@ class Routenames {
   static const String connected = '/connected';
   static const String settings = '/settings';
 
+  /// First-launch tutorial; '/welcome?replay=1' when opened from Settings.
+  static const String welcome = '/welcome';
+  static const String welcomeReplay = '/welcome?replay=1';
+
   static const String createServer = '/homescreen/create-server';
   static const String joinServer = '/homescreen/join-server';
 

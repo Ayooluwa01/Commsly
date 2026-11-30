@@ -1,4 +1,5 @@
 import 'package:commsly/core/network/models/nearby_server.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/router/routeNames.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
@@ -80,17 +81,17 @@ class _EnterPinScreenState extends State<EnterPinScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
         title: Text(
           'Enter PIN',
           style: AppTextStyling.labelLarge.copyWith(
-            color: AppColors.textPrimary,
+            color: context.colors.textPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
         centerTitle: true,
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.background,
         leading: IconButton(
           onPressed: _isJoining ? null : () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_ios_new_rounded),
@@ -106,7 +107,7 @@ class _EnterPinScreenState extends State<EnterPinScreen> {
                 height: 94,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.softBlue,
+                  color: context.colors.softBlue,
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: const Icon(
@@ -123,7 +124,7 @@ class _EnterPinScreenState extends State<EnterPinScreen> {
                 textAlign: TextAlign.center,
                 style: AppTextStyling.headlineMedium.copyWith(
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                 ),
               ),
 
@@ -134,7 +135,7 @@ class _EnterPinScreenState extends State<EnterPinScreen> {
                 'to join ${widget.server.name}.',
                 textAlign: TextAlign.center,
                 style: AppTextStyling.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                   height: 1.5,
                 ),
               ),
@@ -152,14 +153,14 @@ class _EnterPinScreenState extends State<EnterPinScreen> {
                 textInputAction: TextInputAction.done,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 style: AppTextStyling.headlineLarge.copyWith(
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                   letterSpacing: 14,
                 ),
                 decoration: InputDecoration(
                   hintText: '••••',
                   counterText: '',
                   filled: true,
-                  fillColor: AppColors.surface,
+                  fillColor: context.colors.surface,
                   suffixIcon: IconButton(
                     icon: Icon(
                       _obscurePin
@@ -172,11 +173,11 @@ class _EnterPinScreenState extends State<EnterPinScreen> {
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.softBlue),
+                    borderSide: BorderSide(color: context.colors.softBlue),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.softBlue),
+                    borderSide: BorderSide(color: context.colors.softBlue),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),

@@ -1,4 +1,5 @@
 import 'package:commsly/core/network/models/nearby_server.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/network/discovery/discovery_provider.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
 import 'package:commsly/core/network/server/commsly_client_provider.dart';
@@ -6,6 +7,7 @@ import 'package:commsly/core/router/routeNames.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
 
+import 'package:commsly/core/widgets/display_name_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -104,12 +106,15 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
 
     if (_isJoining) return false;
 
+    final displayName = await ensureDisplayName(context, ref);
+    if (displayName == null || !mounted) return false;
+
     setState(() => _isJoining = true);
 
     try {
       final success = await ref
           .read(commslyClientProvider.notifier)
-          .joinServer(server: server, displayName: 'Commsly User', pin: pin);
+          .joinServer(server: server, displayName: displayName, pin: pin);
 
       if (!mounted) return false;
 
@@ -136,15 +141,15 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
   Widget build(BuildContext context) {
     final nearbyServers = ref.watch(nearbyServersProvider);
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.background,
         elevation: 0,
         centerTitle: true,
         title: Text(
           'Join Server',
           style: AppTextStyling.labelLarge.copyWith(
-            color: AppColors.textPrimary,
+            color: context.colors.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
@@ -215,7 +220,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 26),
       decoration: BoxDecoration(
-        color: AppColors.softBlue,
+        color: context.colors.softBlue,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
@@ -280,7 +285,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
                 : 'Discover Nearby Servers',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodyLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -292,7 +297,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
             'as the server host.',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodyMedium.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -309,7 +314,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
           child: Text(
             'Available Servers',
             style: AppTextStyling.labelLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
               fontSize: 16,
             ),
@@ -347,10 +352,10 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
           child: Ink(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.colors.surface,
               borderRadius: BorderRadius.circular(17),
               border: Border.all(
-                color: isSelected ? AppColors.primary : AppColors.softBlue,
+                color: isSelected ? AppColors.primary : context.colors.softBlue,
                 width: isSelected ? 1.5 : 1,
               ),
               boxShadow: [
@@ -368,7 +373,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
                   height: 50,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppColors.softBlue,
+                    color: context.colors.softBlue,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
@@ -389,7 +394,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyling.labelLarge.copyWith(
-                          color: AppColors.textPrimary,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -401,7 +406,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
                             ? server.address
                             : '${server.memberCount} members',
                         style: AppTextStyling.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -416,7 +421,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE0FAF0),
+                    color: const Color(0xFF12BA82).withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -451,9 +456,9 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.softBlue),
+        border: Border.all(color: context.colors.softBlue),
       ),
       child: Column(
         children: [
@@ -465,7 +470,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
             title,
             textAlign: TextAlign.center,
             style: AppTextStyling.labelLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -476,7 +481,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
             message,
             textAlign: TextAlign.center,
             style: AppTextStyling.bodySmall.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -501,7 +506,7 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: context.colors.background,
         boxShadow: [
           BoxShadow(
             color: AppColors.navy.withValues(alpha: 0.04),
@@ -563,9 +568,9 @@ class _JoinServerScreenState extends ConsumerState<JoinServerScreen> {
                   ? () => _joinSelectedServer(forcePin: true)
                   : null,
               style: TextButton.styleFrom(
-                backgroundColor: AppColors.softBlue,
+                backgroundColor: context.colors.softBlue,
                 foregroundColor: AppColors.primary,
-                disabledForegroundColor: AppColors.textSecondary,
+                disabledForegroundColor: context.colors.textSecondary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(15),
                 ),

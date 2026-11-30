@@ -1,8 +1,12 @@
 import 'package:commsly/core/network/server/commsly_client_provider.dart';
+import 'package:commsly/themes/app_palette.dart';
 import 'package:commsly/core/network/server/hosted_server_provider.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
+import 'package:commsly/core/network/rooms_provider.dart';
 import 'package:commsly/core/router/routeNames.dart';
-import 'package:commsly/core/widgets/create_room_modal.dart';
+import 'package:commsly/features/screens/rooms/widgets/room_tile.dart';
+import 'package:commsly/core/widgets/commsly_header.dart';
+import 'package:commsly/core/voice/voice_room_controller.dart';
 import 'package:commsly/themes/app_colors.dart';
 import 'package:commsly/themes/appText_styling.dart';
 
@@ -21,93 +25,6 @@ class ServerDashboardScreen extends ConsumerStatefulWidget {
 class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
   bool _ending = false;
   bool _leaving = false;
-
-  // ============================================================
-  // CREATE ROOM
-  // ============================================================
-
-  Future<void> _showCreateRoomModal() async {
-    final serverState = ref.read(serverControllerProvider);
-
-    if (!serverState.isRunning) {
-      _showMessage('Only the server host can create rooms.');
-      return;
-    }
-
-    final created = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: AppColors.navy.withValues(alpha: 0.5),
-      builder: (modalContext) {
-        return CreateRoomModal(
-          onCreate: (roomName) async {
-            final server = ref.read(commslyServerProvider);
-
-            final roomId = DateTime.now().microsecondsSinceEpoch.toString();
-
-            return server.createRoom(roomId: roomId, roomName: roomName);
-          },
-        );
-      },
-    );
-
-    if (!mounted || created != true) return;
-
-    setState(() {});
-
-    _showMessage('Room created successfully!');
-  }
-
-  // ============================================================
-  // ROOM ACTIONS
-  // ============================================================
-
-  void _joinRoom(String roomId) {
-    final joined = ref.read(commslyClientProvider.notifier).joinRoom(roomId);
-
-    if (!joined) {
-      final error = ref.read(commslyClientProvider).error;
-
-      _showMessage(error ?? 'Unable to join room.');
-    }
-  }
-
-  void _leaveRoom(String roomId) {
-    final left = ref.read(commslyClientProvider.notifier).leaveRoom(roomId);
-
-    if (!left) {
-      final error = ref.read(commslyClientProvider).error;
-
-      _showMessage(error ?? 'Unable to leave room.');
-    }
-  }
-
-  // host joining and leaving room
-
-  void _hostJoinRoom(String roomId) {
-    final success = ref.read(commslyServerProvider).hostJoinRoom(roomId);
-    if (!mounted) return;
-    if (success) {
-      setState(() {});
-      _showMessage('You joined the room.');
-    } else {
-      _showMessage('Unable to join room.');
-    }
-  }
-
-  void _hostLeaveRoom(String roomId) {
-    final success = ref.read(commslyServerProvider).hostLeaveRoom(roomId);
-    if (!mounted) return;
-
-    if (success) {
-      setState(() {});
-      _showMessage('You left the room.');
-    } else {
-      _showMessage('Unable to leave room.');
-    }
-  }
 
   void _showMessage(String message) {
     if (!mounted) return;
@@ -255,6 +172,14 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
       return _noActiveServer();
     }
 
+    // Host room rows read the server directly; rebuild when the
+    // set of joined rooms or the active room changes.
+    ref.watch(
+      voiceRoomProvider.select(
+        (voice) => '${voice.activeRoomId}|${voice.rooms.keys.join(',')}',
+      ),
+    );
+
     final hostServer = isHosting ? ref.read(commslyServerProvider) : null;
 
     final roomCount = isHosting
@@ -264,34 +189,21 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
     final memberCount = isHosting ? hostServer!.memberCount : null;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          onPressed: () => context.go(Routenames.connected),
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: AppColors.textPrimary,
-            size: 20,
-          ),
-        ),
-        title: Text(
-          'Server Dashboard',
-          style: AppTextStyling.labelLarge.copyWith(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ),
+      backgroundColor: context.colors.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const CommslyHeader(),
+
+              const SizedBox(height: 14),
+
+              _pageTitle(context),
+
+              const SizedBox(height: 14),
+
               _serverHero(serverName, isHosting: isHosting),
 
               const SizedBox(height: 20),
@@ -304,7 +216,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
 
               const SizedBox(height: 14),
 
-              _roomsCard(isHosting: isHosting),
+              _roomsCard(),
 
               const SizedBox(height: 28),
 
@@ -332,77 +244,113 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
     );
   }
 
+  /// Back to the Server tab, under the brand header.
+  Widget _pageTitle(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          onPressed: () => context.go(Routenames.connected),
+          style: IconButton.styleFrom(backgroundColor: context.colors.softBlue),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.primary,
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          'Server Dashboard',
+          style: AppTextStyling.headlineMedium.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: context.colors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
   // ============================================================
   // NO ACTIVE SERVER
   // ============================================================
 
   Widget _noActiveServer() {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text('Server Dashboard'),
+      backgroundColor: context.colors.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: CommslyHeader(),
+            ),
+            Expanded(child: _noActiveServerBody()),
+          ],
+        ),
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 90,
-                height: 90,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.softBlue,
-                  borderRadius: BorderRadius.circular(25),
-                ),
-                child: const Icon(
-                  Icons.dns_outlined,
-                  color: AppColors.primary,
-                  size: 45,
+    );
+  }
+
+  Widget _noActiveServerBody() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 90,
+              height: 90,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: context.colors.softBlue,
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: const Icon(
+                Icons.dns_outlined,
+                color: AppColors.primary,
+                size: 45,
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            Text(
+              'No active server',
+              style: AppTextStyling.headlineMedium.copyWith(
+                color: context.colors.textPrimary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            Text(
+              'Create or join a Commsly server to '
+              'start communicating with your team.',
+              textAlign: TextAlign.center,
+              style: AppTextStyling.bodyMedium.copyWith(
+                color: context.colors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            FilledButton.icon(
+              onPressed: () => context.go(Routenames.homescreen),
+              icon: const Icon(Icons.home_rounded),
+              label: const Text('Back to Home'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 14,
                 ),
               ),
-
-              const SizedBox(height: 20),
-
-              Text(
-                'No active server',
-                style: AppTextStyling.headlineMedium.copyWith(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              Text(
-                'Create or join a Commsly server to '
-                'start communicating with your team.',
-                textAlign: TextAlign.center,
-                style: AppTextStyling.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-
-              const SizedBox(height: 22),
-
-              FilledButton.icon(
-                onPressed: () => context.go(Routenames.homescreen),
-                icon: const Icon(Icons.home_rounded),
-                label: const Text('Back to Home'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 14,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -577,7 +525,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
             height: 42,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               borderRadius: BorderRadius.circular(13),
             ),
             child: Icon(icon, color: AppColors.primary, size: 23),
@@ -593,7 +541,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
                   value,
                   style: AppTextStyling.headlineMedium.copyWith(
                     fontSize: 22,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -601,7 +549,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
                 Text(
                   title,
                   style: AppTextStyling.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -623,8 +571,8 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
           width: 38,
           height: 38,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: AppColors.softBlue,
+          decoration: BoxDecoration(
+            color: context.colors.softBlue,
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: AppColors.primary, size: 21),
@@ -636,7 +584,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
           title,
           style: AppTextStyling.headlineMedium.copyWith(
             fontSize: 18,
-            color: AppColors.textPrimary,
+            color: context.colors.textPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -648,388 +596,57 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
   // ROOMS
   // ============================================================
 
-  Widget _roomsCard({required bool isHosting}) {
-    if (isHosting) {
-      final rooms = ref.read(commslyServerProvider).rooms;
+  /// Same room cards as Home and the Rooms tab, so every screen works
+  /// the same way. Anyone on the server can create a room.
+  Widget _roomsCard() {
+    final rooms = ref.watch(roomListProvider);
 
-      return Column(
-        children: [
-          if (rooms.isEmpty)
-            _emptyRoomsCard(isHosting: true)
-          else
-            ...rooms.map(
-              (room) => _hostRoomCard(
-                roomId: room.id,
-                name: room.name,
-                memberCount: room.memberCount,
-                isJoined: room.hostJoined,
-              ),
-            ),
-
-          const SizedBox(height: 12),
-
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: FilledButton.icon(
-              onPressed: _showCreateRoomModal,
-              icon: const Icon(Icons.add_circle_outline_rounded, size: 21),
-              label: Text(
-                'Create Room',
-                style: AppTextStyling.labelLarge.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final clientState = ref.watch(commslyClientProvider);
-    final rooms = clientState.rooms;
-
-    if (rooms.isEmpty) {
-      return _emptyRoomsCard(isHosting: false);
-    }
-
-    return Column(children: [for (final room in rooms) _memberRoomCard(room)]);
-  }
-
-  // ============================================================
-  // HOST ROOM CARD
-  // ============================================================
-
-  Widget _hostRoomCard({
-    required String roomId,
-    required String name,
-    required int memberCount,
-    required bool isJoined,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      decoration: _cardDecoration(),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.softBlue,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              isJoined
-                  ? Icons.headset_mic_rounded
-                  : Icons.meeting_room_outlined,
-              color: AppColors.primary,
-              size: 25,
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyling.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-
-                const SizedBox(height: 5),
-
-                Text(
-                  isJoined
-                      ? 'Joined • $memberCount members'
-                      : '$memberCount members',
-                  style: AppTextStyling.bodySmall.copyWith(
-                    color: isJoined
-                        ? const Color(0xFF0AAE7A)
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          if (isJoined)
-            OutlinedButton(
-              onPressed: () => _hostLeaveRoom(roomId),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.red.shade600,
-                side: BorderSide(color: Colors.red.shade200),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text('Leave'),
-            )
-          else
-            FilledButton(
-              onPressed: () => _hostJoinRoom(roomId),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text('Join'),
-            ),
-
-          PopupMenuButton<String>(
-            tooltip: 'Room options',
-            icon: const Icon(
-              Icons.more_vert_rounded,
-              color: AppColors.textSecondary,
-            ),
-            onSelected: (value) {
-              if (value == 'delete') {
-                _confirmDeleteRoom(roomId: roomId, roomName: name);
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'delete', child: Text('Delete Room')),
-            ],
-          ),
-        ],
-      ),
+    return Column(
+      children: [
+        if (rooms.isEmpty)
+          _emptyRoomsCard()
+        else
+          for (final room in rooms) RoomTile(room: room),
+        const SizedBox(height: 4),
+        const CreateRoomButton(),
+      ],
     );
   }
 
-  // ============================================================
-  // MEMBER ROOM CARD
-  // ============================================================
-
-  Widget _memberRoomCard(ClientRoom room) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      decoration: _cardDecoration(),
-      child: Row(
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: room.isJoined
-                  ? AppColors.primary.withValues(alpha: 0.12)
-                  : AppColors.softBlue,
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: Icon(
-              room.isJoined
-                  ? Icons.headset_mic_rounded
-                  : Icons.meeting_room_outlined,
-              color: AppColors.primary,
-              size: 25,
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  room.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyling.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-
-                const SizedBox(height: 5),
-
-                Text(
-                  room.isJoined
-                      ? 'Joined • ${room.memberCount} members'
-                      : '${room.memberCount} members',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyling.bodySmall.copyWith(
-                    color: room.isJoined
-                        ? const Color(0xFF0AAE7A)
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          if (room.isJoined)
-            OutlinedButton(
-              onPressed: () => _leaveRoom(room.id),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.red.shade600,
-                side: BorderSide(color: Colors.red.shade200),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 9,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text('Leave'),
-            )
-          else
-            FilledButton(
-              onPressed: () => _joinRoom(room.id),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text('Join'),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // EMPTY ROOMS
-  // ============================================================
-
-  Widget _emptyRoomsCard({required bool isHosting}) {
+  Widget _emptyRoomsCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 30),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
       decoration: _cardDecoration(),
       child: Column(
         children: [
-          Container(
-            width: 76,
-            height: 76,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.softBlue,
-              borderRadius: BorderRadius.circular(23),
-            ),
-            child: const Icon(
-              Icons.meeting_room_outlined,
-              size: 37,
-              color: AppColors.primary,
-            ),
+          const Icon(
+            Icons.meeting_room_outlined,
+            size: 40,
+            color: AppColors.primary,
           ),
-
-          const SizedBox(height: 17),
-
+          const SizedBox(height: 12),
           Text(
-            isHosting ? 'A space for every team' : 'No rooms available yet',
-            textAlign: TextAlign.center,
+            'No rooms yet',
             style: AppTextStyling.bodyLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
             ),
           ),
-
-          const SizedBox(height: 9),
-
+          const SizedBox(height: 6),
           Text(
-            isHosting
-                ? 'Create rooms for Media, Production, '
-                      'Stage Crew, and other teams.'
-                : 'The host has not created any rooms. '
-                      'Available rooms will appear here automatically.',
+            'Rooms are talk groups, like "Camera" or "Security". '
+            'Anyone on this server can create one.',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodySmall.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
         ],
       ),
     );
-  }
-
-  // ============================================================
-  // DELETE ROOM
-  // ============================================================
-
-  Future<void> _confirmDeleteRoom({
-    required String roomId,
-    required String roomName,
-  }) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-          title: const Text('Delete room?'),
-          content: Text(
-            'Are you sure you want to delete "$roomName"? '
-            'All members will be removed from this room.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text('Delete Room'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    final deleted = ref.read(commslyServerProvider).deleteRoom(roomId);
-
-    if (!mounted) return;
-
-    if (deleted) {
-      setState(() {});
-      _showMessage('Room deleted successfully.');
-    } else {
-      _showMessage('Unable to delete room.');
-    }
   }
 
   // ============================================================
@@ -1048,7 +665,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
             height: 65,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.softBlue,
+              color: context.colors.softBlue,
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Icon(
@@ -1066,7 +683,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
                 : 'Connected members',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodyLarge.copyWith(
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1078,7 +695,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
             'will appear here when presence tracking is enabled.',
             textAlign: TextAlign.center,
             style: AppTextStyling.bodySmall.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -1118,7 +735,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
           child: Text(
             label,
             style: AppTextStyling.bodySmall.copyWith(
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
         ),
@@ -1129,7 +746,7 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
             textAlign: TextAlign.end,
             style: AppTextStyling.labelMedium.copyWith(
               fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
             ),
           ),
         ),
@@ -1203,9 +820,9 @@ class _ServerDashboardScreenState extends ConsumerState<ServerDashboardScreen> {
 
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
-      color: AppColors.surface,
+      color: context.colors.surface,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.softBlue),
+      border: Border.all(color: context.colors.softBlue),
       boxShadow: [
         BoxShadow(
           color: AppColors.navy.withValues(alpha: 0.035),

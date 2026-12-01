@@ -1,8 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing key. Locally: android/key.properties (git-ignored).
+// In CI: written from GitHub secrets. Without it, release builds fall back
+// to debug signing so forks and PRs still build.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "com.ostevon.commsly"
@@ -25,11 +36,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
 
             // Extra R8 keep rules on top of Flutter's defaults.
             proguardFiles(
@@ -48,4 +72,11 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // WebRTC's Java API, for setting field trials from MainActivity. Same
+    // version flutter_webrtc ships; compileOnly because the plugin already
+    // packages it at runtime.
+    compileOnly("io.github.webrtc-sdk:android:150.7871.01")
 }

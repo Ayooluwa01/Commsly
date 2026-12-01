@@ -4,6 +4,8 @@ import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.webrtc.NetworkMonitor
+import org.webrtc.PeerConnectionFactory
 
 class MainActivity : FlutterActivity() {
 
@@ -21,6 +23,33 @@ class MainActivity : FlutterActivity() {
                             "targetSdk" to applicationInfo.targetSdkVersion,
                         ),
                     )
+                    // Let WebRTC use every network interface, including this
+                    // phone's own hotspot. Android doesn't list a hotspot as a
+                    // connected network, so WebRTC's network monitor drops it
+                    // by default: a host running the hotspot then offers only
+                    // loopback addresses and calls never connect. Field trials
+                    // are read when a peer connection builds its transports,
+                    // so this must run after flutter_webrtc initializes and
+                    // before the first peer connection.
+                    "enableAllNetworkInterfaces" -> {
+                        try {
+                            PeerConnectionFactory.initializeFieldTrials(
+                                "WebRTC-AndroidNetworkMonitor-IsAdapterAvailable/Disabled/",
+                            )
+                            // Report the hotspot interface to WebRTC so it
+                            // can open sockets on it (see the class docs).
+                            NetworkMonitor.getInstance().setNetworkChangeDetectorFactory { observer, ctx ->
+                                HotspotAwareNetworkDetector(observer, ctx)
+                            }
+                            val extra = HotspotAwareNetworkDetector
+                                .unlistedLocalInterfaces(emptySet())
+                                .joinToString { it.name }
+                            android.util.Log.i("Commsly", "Extra WebRTC interfaces: $extra")
+                            result.success(true)
+                        } catch (e: Throwable) {
+                            result.error("FIELD_TRIALS", e.message, null)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

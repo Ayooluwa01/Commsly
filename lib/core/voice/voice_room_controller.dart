@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 
 import 'package:commsly/core/network/server/commsly_client_provider.dart';
 import 'package:commsly/core/network/server/server_controller.dart';
 import 'package:commsly/core/voice/voice_background_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -180,6 +180,10 @@ class _PeerLink {
   final List<RTCIceCandidate> pendingCandidates = [];
   final List<MediaStreamTrack> remoteAudio = [];
 
+  // Previous playout counters, to report concealment per interval.
+  num lastConcealed = 0;
+  num lastSamples = 0;
+
   _PeerLink(this.pc);
 }
 
@@ -197,6 +201,17 @@ class _PeerLink {
 /// in-process for the host). The newest member of a room sends offers to
 /// everyone already there, so two peers never offer to each other at once.
 class VoiceRoomController extends Notifier<VoiceRoomState> {
+  /// Voice diagnostics in the system log (`adb logcat | grep Voice`).
+  /// debugPrint is used because dart:developer logs don't reach logcat in
+  /// release builds. Turn off once voice is verified on real devices.
+  static const _diagnostics = true;
+
+  static void _log(String message) {
+    if (_diagnostics) debugPrint('[Voice] $message');
+  }
+
+  Timer? _diagTimer;
+
   static const _rtcConfig = <String, dynamic>{
     // Local network only: host ICE candidates are enough.
     'iceServers': <dynamic>[],
@@ -404,12 +419,7 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
       Object error,
       StackTrace stack,
     ) {
-      developer.log(
-        'Voice event failed: ${event['type']}',
-        error: error,
-        stackTrace: stack,
-        name: 'Voice',
-      );
+      _log('Event ${event['type']} failed: $error\n$stack');
     });
   }
 
@@ -528,6 +538,12 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
       }
     }
 
+    _log(
+      'Joined room $roomId as ${e['selfId']} '
+      '(mic: ${_micTrack != null ? 'ready' : 'none'}); '
+      'offering to ${peers.map((p) => p.name).toList()}',
+    );
+
     // A rejoin replaces any stale connections in this room.
     for (final peerId in (_links[roomId]?.keys.toList() ?? <String>[])) {
       await _closeLink(roomId, peerId);
@@ -544,6 +560,7 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
     );
 
     _startLevelMonitor();
+    _startDiagnostics();
 
     for (final peer in peers) {
       await _offerTo(roomId, peer.peerId);
@@ -595,8 +612,12 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
     try {
       await sender.replaceTrack(transmit ? _micTrack : null);
       link.transmitting = transmit;
+      _log(
+        '[$roomId] mic ${transmit ? 'ATTACHED' : 'detached'} '
+        '(track ${_micTrack?.id}, enabled ${_micTrack?.enabled})',
+      );
     } catch (error) {
-      developer.log('replaceTrack failed: $error', name: 'Voice');
+      _log('replaceTrack failed: $error');
     }
   }
 
@@ -620,6 +641,7 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
     final existing = roomLinks[peerId];
     if (existing != null) return existing;
 
+    await _ensureWebRtc();
     final pc = await createPeerConnection(_rtcConfig);
     final link = _PeerLink(pc);
     roomLinks[peerId] = link;
@@ -646,8 +668,12 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
       });
     };
 
+    pc.onIceConnectionState = (iceState) {
+      _log('[$roomId] $peerId ICE: $iceState');
+    };
+
     pc.onConnectionState = (connectionState) {
-      developer.log('[$roomId] $peerId: $connectionState', name: 'Voice');
+      _log('[$roomId] $peerId: $connectionState');
       _updateParticipant(
         roomId,
         peerId,
@@ -661,6 +687,10 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
       if (event.track.kind != 'audio') return;
       event.track.enabled = state.isActive(roomId);
       link.remoteAudio.add(event.track);
+      _log(
+        '[$roomId] remote audio from $peerId '
+        '(track ${event.track.id}, playing ${event.track.enabled})',
+      );
     };
 
     // New connections start silent unless this is the active room.
@@ -688,6 +718,9 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
     String peerId,
     Map<String, dynamic> data,
   ) async {
+    if (data['kind'] != 'candidate') {
+      _log('[$roomId] got ${data['kind']} from $peerId');
+    }
     switch (data['kind']) {
       case 'offer':
         final link = await _linkFor(roomId, peerId);
@@ -743,6 +776,11 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
   }
 
   void _sendSignal(String roomId, String peerId, Map<String, dynamic> data) {
+    if (data['kind'] != 'candidate') {
+      _log('[$roomId] send ${data['kind']} to $peerId');
+    } else {
+      _log('[$roomId] send candidate to $peerId: ${data['candidate']}');
+    }
     _send({'type': 'rtc:signal', 'roomId': roomId, 'to': peerId, 'data': data});
   }
 
@@ -763,8 +801,37 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
   // MICROPHONE
   // ==========================================================
 
+  // ==========================================================
+  // WEBRTC SETUP
+  // ==========================================================
+
+  static const _platform = MethodChannel('commsly/platform');
+  Future<void>? _webRtcReady;
+
+  /// Initializes WebRTC, then lets it use every network interface,
+  /// including this phone's own hotspot (see MainActivity). Must run before
+  /// the first peer connection: field trials are read when one is built.
+  Future<void> _ensureWebRtc() => _webRtcReady ??= () async {
+    // Use WebRTC's own echo canceller and noise suppression instead of the
+    // phone's built-in ones. Built-in AEC on many Android phones (Xiaomi
+    // included) suppresses the local mic whenever the other side is heard,
+    // so only one person gets through at a time and voices cut in and out.
+    await WebRTC.initialize(
+      options: {'androidUseHardwareAudioProcessing': false},
+    );
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _platform.invokeMethod<bool>('enableAllNetworkInterfaces');
+        _log('All network interfaces enabled (hotspot support)');
+      } catch (error) {
+        _log('Could not enable all network interfaces: $error');
+      }
+    }
+  }();
+
   Future<bool> _ensureMicrophone() async {
     if (_localStream != null) return true;
+    await _ensureWebRtc();
 
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
@@ -782,6 +849,10 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
         'video': false,
       });
 
+      _log(
+        'Mic captured: ${_localStream!.getAudioTracks().length} audio track(s), '
+        'id ${_micTrack?.id}',
+      );
       _applyLocalMute(true);
 
       // Follow earphones/headsets as they're plugged in or unplugged.
@@ -791,7 +862,7 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
 
       return true;
     } catch (error) {
-      developer.log('Microphone unavailable: $error', name: 'Voice');
+      _log('Microphone unavailable: $error');
       _localStream = null;
       return false;
     }
@@ -842,9 +913,9 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
       _lastAudioDevices = signature;
 
       await Helper.setSpeakerphoneOnButPreferBluetooth();
-      developer.log('Audio route updated: $signature', name: 'Voice');
+      _log('Audio route updated: $signature');
     } catch (error) {
-      developer.log('Audio routing failed: $error', name: 'Voice');
+      _log('Audio routing failed: $error');
     }
   }
 
@@ -865,6 +936,90 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
   // ==========================================================
   // SPEAKING INDICATORS (active room only)
   // ==========================================================
+
+  // ==========================================================
+  // DIAGNOSTICS
+  // ==========================================================
+
+  /// Every 3s, logs per connection: state, the ICE route, and whether
+  /// audio bytes are actually going out and coming in. Shows exactly where
+  /// audio stops (mic, network, or playback).
+  void _startDiagnostics() {
+    if (!_diagnostics) return;
+    _diagTimer ??= Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => unawaited(_logDiagnostics()),
+    );
+  }
+
+  Future<void> _logDiagnostics() async {
+    for (final roomEntry in _links.entries.toList()) {
+      for (final entry in roomEntry.value.entries.toList()) {
+        final link = entry.value;
+        try {
+          final reports = await link.pc.getStats();
+          num? sent, recv, pktsLost, inLevel, micLevel, jitter;
+          num concealed = 0, samples = 0;
+          String route = 'none';
+          final candidates = <String, String>{};
+          for (final r in reports) {
+            final v = r.values;
+            if (r.type == 'local-candidate' || r.type == 'remote-candidate') {
+              candidates[r.id] =
+                  '${v['candidateType']} ${v['address'] ?? v['ip']}:${v['port']} '
+                  '${v['networkType'] ?? ''}';
+            }
+          }
+          for (final r in reports) {
+            final v = r.values;
+            final kind = v['kind'] ?? v['mediaType'];
+            if (r.type == 'outbound-rtp' && kind == 'audio') {
+              sent = v['bytesSent'] as num?;
+            } else if (r.type == 'inbound-rtp' && kind == 'audio') {
+              recv = v['bytesReceived'] as num?;
+              pktsLost = v['packetsLost'] as num?;
+              inLevel = v['audioLevel'] as num?;
+              jitter = v['jitter'] as num?;
+              concealed = (v['concealedSamples'] as num?) ?? 0;
+              samples = (v['totalSamplesReceived'] as num?) ?? 0;
+            } else if (r.type == 'media-source' && kind == 'audio') {
+              micLevel = v['audioLevel'] as num?;
+            } else if (r.type == 'candidate-pair' &&
+                (v['nominated'] == true || v['selected'] == true) &&
+                v['state'] == 'succeeded') {
+              route =
+                  '${candidates[v['localCandidateId']]} -> '
+                  '${candidates[v['remoteCandidateId']]}';
+            }
+          }
+          // Share of audio played in the last interval that had to be
+          // made up because packets arrived late or not at all.
+          final dSamples = samples - link.lastSamples;
+          final dConcealed = concealed - link.lastConcealed;
+          link.lastSamples = samples;
+          link.lastConcealed = concealed;
+          final concealedPct = dSamples > 0
+              ? (100 * dConcealed / dSamples).toStringAsFixed(1)
+              : '-';
+          _log(
+            '[${roomEntry.key}] ${entry.key}: '
+            'conn=${link.pc.connectionState?.name} '
+            'ice=${link.pc.iceConnectionState?.name} '
+            'route=($route) '
+            'sent=${sent ?? '-'}B recv=${recv ?? '-'}B lost=${pktsLost ?? '-'} '
+            'micLevel=${micLevel ?? '-'} inLevel=${inLevel ?? '-'} '
+            'jitterMs=${jitter == null ? '-' : (jitter * 1000).round()} '
+            'concealed=$concealedPct% '
+            'attached=${link.transmitting} '
+            'remoteTracks=${link.remoteAudio.length} '
+            'active=${state.isActive(roomEntry.key)} muted=${state.localMuted}',
+          );
+        } catch (error) {
+          _log('[${roomEntry.key}] ${entry.key}: stats failed: $error');
+        }
+      }
+    }
+  }
 
   void _startLevelMonitor() {
     _levelTimer ??= Timer.periodic(
@@ -988,7 +1143,7 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
       await link.pc.close();
       await link.pc.dispose();
     } catch (error) {
-      developer.log('Error closing peer $peerId: $error', name: 'Voice');
+      _log('Error closing peer $peerId: $error');
     }
   }
 
@@ -1022,6 +1177,8 @@ class VoiceRoomController extends Notifier<VoiceRoomState> {
   }
 
   Future<void> _closeAll() async {
+    _diagTimer?.cancel();
+    _diagTimer = null;
     _levelTimer?.cancel();
     _levelTimer = null;
 

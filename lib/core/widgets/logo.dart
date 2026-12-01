@@ -16,7 +16,7 @@ class _LogoState extends State<Logo> {
       height: 40,
       fit: BoxFit.fitHeight,
       excludeFromSemantics: true,
-      errorBuilder: (_, __, ___) => Icon(Icons.voice_chat, size: 32),
+      errorBuilder: (_, _, _) => Icon(Icons.voice_chat, size: 32),
     );
   }
 }

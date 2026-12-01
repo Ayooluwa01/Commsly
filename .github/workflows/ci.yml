@@ -70,9 +70,29 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Set up release signing key
+        # Same key as local release builds, so GitHub and local APKs can
+        # update each other. Skipped when secrets aren't available (e.g.
+        # PRs from forks); the build then falls back to debug signing.
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing secrets; using debug signing."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
+          {
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storeFile=$RUNNER_TEMP/upload-keystore.jks"
+          } > android/key.properties
+
       - name: Build release APK
-        # Signed with the debug key until a release keystore is set up
-        # (see android/app/build.gradle.kts).
         run: flutter build apk --release
 
       - name: Upload APK

@@ -73,6 +73,7 @@ class VoiceCallService : Service() {
     }
 
     private var wifiLock: WifiManager.WifiLock? = null
+    private var wifiHighPerfLock: WifiManager.WifiLock? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var currentType: Int? = null
@@ -211,6 +212,20 @@ class VoiceCallService : Service() {
             }
         }
 
+        // Low-latency mode only applies while the screen is on and the app is
+        // in front. A high-perf lock also keeps Wi-Fi out of power save in the
+        // background / screen off, so voice packets don't arrive in bursts.
+        if (wifiHighPerfLock == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            wifiHighPerfLock = wifi.createWifiLock(
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "commsly:network-bg",
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+
         if (wakeLock == null) {
             val power = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "commsly:network").apply {
@@ -247,6 +262,8 @@ class VoiceCallService : Service() {
 
     override fun onDestroy() {
         wifiLock?.takeIf { it.isHeld }?.release()
+        wifiHighPerfLock?.takeIf { it.isHeld }?.release()
+        wifiHighPerfLock = null
         wakeLock?.takeIf { it.isHeld }?.release()
         releaseMulticastLock()
         wifiLock = null
